@@ -1,0 +1,55 @@
+name: Sync Dubias upstream
+
+on:
+  schedule:
+    - cron: '17 20 * * *' # 04:17 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: sync-dubias-main
+
+jobs:
+  sync:
+    if: github.repository == 'YuiKira/dubias' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Merge upstream and check the site before publishing
+        shell: bash
+        run: |
+          git fetch --no-tags https://github.com/Ikaleio/dubias.git refs/heads/main
+          upstream=$(git rev-parse FETCH_HEAD)
+          if git merge-base --is-ancestor "$upstream" HEAD; then
+            echo "Already up to date with $upstream." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # Keep the fork's commits. A conflict stops the job before any push.
+          git merge --no-ff --no-commit "$upstream"
+
+          # Leave automation, Go dependency files and Go tests under local control.
+          git diff --cached --name-only --no-renames -z -- .github/workflows \
+            ':(glob)**/go.mod' ':(glob)**/go.sum' ':(glob)**/*_test.go' |
+            xargs -0 -r git --literal-pathspecs restore --source=HEAD --staged --
+
+          # Check the exact staged site, including both the promo bar and results.
+          if git grep --cached -IilE 'isif[.]net|affiliation_code|sponsor|大陆优化服务器|赞助|广告' -- web docs/app; then
+            echo '::error::Possible sponsor content in the files above. Review before syncing.'
+            exit 1
+          else
+            test "$?" -eq 1 # Only a clean no-match is safe to publish.
+          fi
+
+          git commit -m "Merge Ikaleio/dubias ${upstream:0:8} into main"
+          git push origin HEAD:main
+          echo "Merged $upstream into main as $(git rev-parse HEAD)." >> "$GITHUB_STEP_SUMMARY"

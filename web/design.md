@@ -1,7 +1,7 @@
 ---
 name: dubias-design
 description: 用于 Dubias 的网页工具界面（多卡片工作台、数据长列表、主从浏览）、文档站长文页、浏览器导出的结果图片和链接预览图。读者是逐条核对数字、标识符和百分比的技术用户；目标是中性灰阶表面、单一蓝色强调、像素指纹装饰和无回弹弹簧动效，中英文混排，浅色与深色主题。
-version: 2026-12-01
+version: 2026-12-16
 ---
 
 ## 1. 范围与优先级
@@ -33,7 +33,7 @@ version: 2026-12-01
 - [SHOULD] Star 入口 `fp-repository-star` 高 32px，`star` 色图标与 `text-meta` 500 字重文字，边框为 35% `star` 混入 `border`，底色为 8% `star`。（决策：在仓库入口旁给出一个低调的 Star 入口。来源：2026-10-06 用户要求。）
 - [MUST] 768px 以下，顶栏右侧的图标按钮（仓库入口除外）至少 44×44px；Star 入口在这一宽度去掉边框和底色，只保留 `star` 色图标。
 - [MUST] 品牌标识 `fp-brand`：左侧 32px 像素指纹 `fp-brand-mark`（muted-foreground），右侧两行文字，上行 `fp-brand-title`，下行 `fp-brand-byline`。
-- [SHOULD] 检测站顶栏左栏 `fp-topbar-start` 依次放品牌标识和检测器下载进度 `DetectorProgress`，间隔 16px。下载开始 300ms 后仍未完成才显示进度，缓存命中时不显示。1280px 起：94px 宽的 `ProgressCells`，后接 `text-meta` muted 文字“检测器 已下载 / 总量 MB”。完成后格子全满，后接 success 色 `CircleCheck` 和“检测器已就绪”，1.6 秒后淡出。失败时去掉格子，显示 destructive 色 `CircleAlert`、失败文字和 ghost `xs` 重试按钮。1280px 以下，进度改为顶栏上边缘的 2px muted-foreground 横线，按已下载比例 `scaleX`；失败时不显示。检查方法：1280px 下五种语言的加载、就绪、失败三种状态，进度右缘都在主导航左缘以左。（来源：2026-10-11 用户要求进入网页时在品牌旁异步显示检测器下载进度。）
+- [SHOULD] 检测站顶栏左栏 `fp-topbar-start` 依次放品牌标识和检测器下载进度 `DetectorProgress`，间隔 16px。下载开始 300ms 后仍未完成才显示进度，缓存命中时不显示。1280px 起：94px 宽的 `ProgressCells`，后接 `text-meta` muted 文字“检测器 已下载 / 总量 MB”。完成后格子全满，后接 success 色 `CircleCheck` 和“检测器已就绪”，1.6 秒后淡出。失败时去掉格子，显示 destructive 色 `CircleAlert`、失败文字和 ghost `xs` 重试按钮。1280px 以下，进度改为顶栏上边缘的 2px muted-foreground 横线，按已下载比例 `scaleX`；失败时不显示。检查方法：1280px 下各语言的加载、就绪、失败三种状态，进度右缘都在主导航左缘以左。（来源：2026-10-11 用户要求进入网页时在品牌旁异步显示检测器下载进度。）
 - [SHOULD] 当前导航项用 2px primary 下划线 `fp-nav-indicator` 标出，下划线只在导航容器内横移。指向另一个站点的导航项是普通整页链接，不参与下划线动画。
 - [MUST] 主题菜单是“浅色 / 深色 / 跟随系统”三项单选，标出当前项，默认跟随系统；切换主题或语言不清除页面上已输入的内容。
 - [SHOULD] 顶栏右侧图标：仓库入口用 lucide `GitBranch`，Star 入口用填充的 `Star`，语言切换用 `Languages`，主题按钮显示当前选项对应的 `Sun`、`Moon` 或 `Monitor`；图标 16px，按钮带可读名称。
@@ -312,7 +312,7 @@ version: 2026-12-01
 - [MUST] 颜色 token、字号角色和品牌字体只在 `web/src/tokens.css` 定义；顶栏外壳类和像素装饰宿主 `.fp-pixel` 只在 `web/src/shell.css` 定义。检测站由 `web/src/index.css` 在 `@import "tailwindcss"` 之后导入两者；文档站由 `docs/app/app.css` 直接导入两者，再由 Fumadocs 的 `shadcn.css` 把颜色映射为 `fd-*`。修改 token 或外壳类时同时检查两处和预览图。
 - [SHOULD] 预览图由 `docs/app/lib/og-response.ts` 把 `web/src/tokens.css` 和 Fumadocs 的 `shadcn.css` 原文交给 Takumi；`docs/app/lib/og.server.ts` 用 tokens.css 中的族名注册 Geist Variable、Noto Sans SC Variable 和 Noto Serif SC Variable 的 Latin 子集，没有指定字体的文字按 Geist、Noto Sans SC 回退（Takumi 不读系统字体）。
 - [SHOULD] 字体加载：Geist 来自 `@fontsource-variable/geist`；品牌字体在 `web/src/tokens.css` 用 `@font-face` 引用 `@fontsource-variable/noto-serif-sc` 与 `@fontsource-variable/noto-sans-sc` 的 Latin WOFF2，随站点构建加载。
-- [SHOULD] 国旗字体优先从 jsDelivr 加载 `country-flag-emoji-polyfill@0.1.10` 的 `TwemojiCountryFlags.woff2`，加载失败时回退到 `web/src/assets/fonts/twemoji-country-flags.woff2`。通过 `unicode-range` 限定地区指示符和地区旗帜序列，按需加载。五种语言的 `--font-sans` 都优先放入 Twemoji Country Flags。
+- [SHOULD] 国旗字体优先从 jsDelivr 加载 `country-flag-emoji-polyfill@0.1.10` 的 `TwemojiCountryFlags.woff2`，加载失败时回退到 `web/src/assets/fonts/twemoji-country-flags.woff2`。通过 `unicode-range` 限定地区指示符和地区旗帜序列，按需加载。各语言的 `--font-sans` 都优先放入 Twemoji Country Flags。
 - [MUST] 主题由 next-themes 在 `html` 上切换 `dark` 类；`web/index.html` 在页面加载前读取偏好，避免闪烁。偏好保存在 `fp-theme`，文档站通过 Fumadocs RootProvider 的 `storageKey` 使用同一个键，两站的主题选择互相同步。存储不可用时按系统外观显示；原生控件和滚动条使用当前主题的 color-scheme。
 - [SHOULD] 组件来自 shadcn 的 base-nova（Base UI），位于 `web/src/components/ui/`；动画使用 framer-motion；图标使用 lucide-react。不切换到另一套组件系统。
 - [SHOULD] 文档站的 MDX 组件映射在 `docs/app/components/mdx.tsx`。Markdown 表格使用 Fumadocs 的滚动外层，表头与短列由 `docs/app/lib/remark-label-columns.ts` 标记为不换行；由数据生成的表格使用同一个外层，表头同样不换行。文档顶栏通过相对路径导入 `web/src/components/pixel-shader.tsx`，只在浏览器中懒加载。

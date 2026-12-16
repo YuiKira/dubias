@@ -142,6 +142,11 @@ html[data-page-direction]::view-transition-new(root) { animation-name: fp-page-i
 
 .fp-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-card); }
 .fp-card[data-warning] { background: color-mix(in oklab, var(--warning) 10%, var(--card)); border-color: color-mix(in oklab, var(--warning) 60%, transparent); }
+/* Paint the 1px rim with two solid backgrounds. WebKit can fill part of the list with the rounded border color on scroll. */
+@media not (forced-colors: active) {
+  .fp-card.fp-custom-result-list { border: 0; padding: 1px; background: var(--border); }
+  .fp-custom-result-list > ol { border-radius: calc(var(--radius-card) - 1px); background: var(--card); }
+}
 .fp-api-summary { display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 48px; padding: .75rem 1rem; border-radius: var(--radius-card); font-size: .875rem; line-height: 1.5; }
 .fp-api-summary:hover { background: var(--muted); }
 .fp-api-content { height: var(--collapsible-panel-height); overflow: hidden; transition: height 220ms ease-out, opacity 220ms ease-out; }

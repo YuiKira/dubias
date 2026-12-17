@@ -10,19 +10,24 @@ import { FingerprintPalette } from '@/components/fingerprint-palette'
 import { PixelShader, PixelSpinner } from '@/components/pixel-shader'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ModelChip } from '@/components/model-chip'
+import { Segmented } from '@/components/segmented'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useLoadedBank } from '@/lib/bank-context'
 import { useI18n } from '@/i18n'
 import * as client from '@/lib/client'
 import { describeError } from '@/lib/errors'
+import { effortLabel } from '@/lib/reference-effort'
+import { countEfforts, referenceEffort } from '@lmfpd/shared/reference'
 import { cn } from '@/lib/utils'
 import { redactPrivateMetadata } from '@lmfpd/shared/privacy'
 import type { ReferenceEntry } from '@/lib/client'
 import type { BankModel } from '@lmfpd/shared/types'
 
 const PAGE = 12
+const effortKey = (effort: string | null) => 'level-' + (effort ?? '')
 
 type SampleLoad = { status: 'loading' } | { status: 'ready'; rows: ReferenceEntry[] } | { status: 'failed'; error: unknown }
+type ChallengeGroup = { id: string; ordinal: number; rows: ReferenceEntry[] }
 
 export default function LibraryModelRoute() {
   const bank = useLoadedBank()
@@ -122,6 +127,7 @@ function ModelSamples({ modelId }: { modelId: string }) {
   const [load, setLoad] = useState<SampleLoad>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [challenge, setChallenge] = useState('')
+  const [filter, setFilter] = useState('all')
   const [limit, setLimit] = useState(PAGE)
 
   useEffect(() => {
@@ -133,19 +139,25 @@ function ModelSamples({ modelId }: { modelId: string }) {
     return () => { live = false }
   }, [modelId, attempt])
 
-  const groups = useMemo(() => {
+  const { groups, levels, multipleModels } = useMemo(() => {
+    const rows = load.status === 'ready' ? load.rows : []
     const byChallenge = new Map<string, ReferenceEntry[]>()
-    if (load.status === 'ready') {
-      for (const row of load.rows) {
-        const group = byChallenge.get(row.sample.challenge_id)
-        if (group) group.push(row)
-        else byChallenge.set(row.sample.challenge_id, [row])
-      }
+    for (const row of rows) {
+      const group = byChallenge.get(row.sample.challenge_id)
+      if (group) group.push(row)
+      else byChallenge.set(row.sample.challenge_id, [row])
     }
-    return [...byChallenge].sort((a, b) => a[0].localeCompare(b[0]))
-  }, [load])
-  const activeId = groups.some(([id]) => id === challenge) ? challenge : groups[0]?.[0] ?? ''
-  const active = groups.find(([id]) => id === activeId)?.[1] ?? []
+    // Number challenges before filtering: a one-off override for query-17 is still challenge 17.
+    const groups = [...byChallenge].sort(([a], [b]) => a.localeCompare(b)).map(([id, replies], i) => ({
+      id, ordinal: i + 1,
+      rows: filter === 'all' ? replies : replies.filter(r => effortKey(referenceEffort(r.batch, r.sample)) === filter),
+    })).filter(group => group.rows.length)
+    const levels = countEfforts(rows.map(r => referenceEffort(r.batch, r.sample)))
+    return { groups, levels, multipleModels: new Set(rows.map(row => row.batch.request.model)).size > 1 }
+  }, [load, filter])
+  const current = groups.find(group => group.id === challenge) ?? groups[0]
+  const activeId = current?.id ?? ''
+  const active = current?.rows ?? []
 
   if (load.status === 'failed') {
     return (
@@ -185,33 +197,47 @@ function ModelSamples({ modelId }: { modelId: string }) {
   }
 
   return (
-    <Tabs value={activeId} onValueChange={value => { setChallenge(String(value)); setLimit(PAGE) }} className="grid min-h-0 min-w-0 gap-6 lg:flex-1 lg:grid-cols-[288px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-      <nav aria-label={t('library.challenges')} className="min-h-0 min-w-0">
-        <ChallengeList groups={groups} activeId={activeId} onSelect={id => { setChallenge(id); setLimit(PAGE) }} />
-        <TabsList aria-label={t('library.challenges')} className="h-10 w-full justify-start overflow-x-auto overflow-y-hidden lg:hidden">
-          {groups.map(([id], i) => <TabsTrigger key={id} value={id} className="flex-none">{t('library.challenge', { n: i + 1 })}</TabsTrigger>)}
-        </TabsList>
-      </nav>
-      <TabsContent key={activeId} value={activeId} className="flex min-h-0 min-w-0 flex-col gap-4 lg:overflow-y-auto lg:overscroll-contain lg:pr-2">
-        {active.slice(0, limit).map((row, i) => <SampleReply key={row.sample.id} row={row} index={i} />)}
-        {active.length > limit && (
-          <div><Button variant="outline" className="h-9" onClick={() => setLimit(n => n + PAGE)}>{t('library.showMore', { n: Math.min(PAGE, active.length - limit) })}</Button></div>
-        )}
-      </TabsContent>
-    </Tabs>
+    <>
+      {levels.length > 1 && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <span className="text-body text-muted-foreground">{t('api.effort')}</span>
+          <Segmented label={t('api.effort')} value={filter} onChange={value => { setFilter(value); setLimit(PAGE) }}
+            options={[
+              { value: 'all', label: t('library.allEfforts') + ' · ' + i18n.number(load.rows.length) },
+              ...levels.map(({ effort, count }) => ({
+                value: effortKey(effort), label: effortLabel(effort, t) + ' · ' + i18n.number(count),
+              })),
+            ]} />
+        </div>
+      )}
+      <Tabs value={activeId} onValueChange={value => { setChallenge(String(value)); setLimit(PAGE) }} className="grid min-h-0 min-w-0 gap-6 lg:flex-1 lg:grid-cols-[288px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+        <nav aria-label={t('library.challenges')} className="min-h-0 min-w-0">
+          <ChallengeList groups={groups} activeId={activeId} onSelect={id => { setChallenge(id); setLimit(PAGE) }} />
+          <TabsList aria-label={t('library.challenges')} className="h-10 w-full justify-start overflow-x-auto overflow-y-hidden lg:hidden">
+            {groups.map(({ id, ordinal }) => <TabsTrigger key={id} value={id} className="flex-none">{t('library.challenge', { n: ordinal })}</TabsTrigger>)}
+          </TabsList>
+        </nav>
+        <TabsContent key={activeId + filter} value={activeId} className="flex min-h-0 min-w-0 flex-col gap-4 lg:overflow-y-auto lg:overscroll-contain lg:pr-2">
+          {active.slice(0, limit).map((row, i) => <SampleReply key={row.sample.id} row={row} index={i} showModel={multipleModels} />)}
+          {active.length > limit && (
+            <div><Button variant="outline" className="h-9" onClick={() => setLimit(n => n + PAGE)}>{t('library.showMore', { n: Math.min(PAGE, active.length - limit) })}</Button></div>
+          )}
+        </TabsContent>
+      </Tabs>
+    </>
   )
 }
 
-function ChallengeList({ groups, activeId, onSelect }: { groups: [string, ReferenceEntry[]][]; activeId: string; onSelect: (id: string) => void }) {
+function ChallengeList({ groups, activeId, onSelect }: { groups: ChallengeGroup[]; activeId: string; onSelect: (id: string) => void }) {
   const { t } = useI18n()
   const scrollRef = useRef<HTMLDivElement>(null)
   const activeRef = useRef<HTMLButtonElement>(null)
   const focusPending = useRef(false)
-  const activeIndex = groups.findIndex(([id]) => id === activeId)
+  const activeIndex = groups.findIndex(group => group.id === activeId)
   const virtualizer = useVirtualizer({
     count: groups.length,
     getScrollElement: () => scrollRef.current,
-    getItemKey: index => groups[index][0],
+    getItemKey: index => groups[index].id,
     estimateSize: () => 48,
     overscan: 4,
     rangeExtractor: range => [...new Set([...defaultRangeExtractor(range), activeIndex])].filter(index => index >= 0).sort((a, b) => a - b),
@@ -228,7 +254,7 @@ function ChallengeList({ groups, activeId, onSelect }: { groups: [string, Refere
   return <div ref={scrollRef} className="hidden h-full min-h-0 overflow-y-auto overscroll-contain px-1 [scrollbar-gutter:stable] lg:block">
     <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map(item => {
-        const [id, rows] = groups[item.index]
+        const { id, rows, ordinal } = groups[item.index]
         return <li key={item.key} aria-posinset={item.index + 1} aria-setsize={groups.length} className="absolute top-0 left-0 w-full pb-1" style={{ height: item.size, transform: `translateY(${item.start}px)` }}>
           <button
             ref={id === activeId ? activeRef : undefined}
@@ -243,12 +269,12 @@ function ChallengeList({ groups, activeId, onSelect }: { groups: [string, Refere
               if (next === null) return
               event.preventDefault()
               focusPending.current = true
-              onSelect(groups[next][0])
+              onSelect(groups[next].id)
             }}
             className={cn('flex h-full w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-body hover:bg-muted', id === activeId && 'bg-muted font-medium')}
           >
-            <span>{t('library.challenge', { n: item.index + 1 })}</span>
-            <span className="shrink-0 text-meta text-muted-foreground">{t('library.challengeCount', { n: rows.length })}</span>
+            <span>{t('library.challenge', { n: ordinal })}</span>
+            <span className="shrink-0 text-meta text-muted-foreground">{t(rows.length === 1 ? 'library.oneReply' : 'library.challengeCount', { n: rows.length })}</span>
           </button>
         </li>
       })}
@@ -272,19 +298,21 @@ function publicMetadata(value: unknown): string | undefined {
   }
 }
 
-function SampleReply({ row: { batch, sample }, index }: { row: ReferenceEntry; index: number }) {
+function SampleReply({ row: { batch, sample }, index, showModel }: { row: ReferenceEntry; index: number; showModel: boolean }) {
   const { t, number, date } = useI18n()
   const endpoint = publicMetadata(batch.source.endpoint)
   const provider = publicMetadata(sample.provider_reported)
   const channel = publicMetadata(sample.actual_channel ?? batch.source.channel)
   const batchId = publicMetadata(batch.id)
   const collectedAt = sample.finished_at ?? sample.started_at
+  const level = effortLabel(referenceEffort(batch, sample), t)
 
   return (
     <article className="fp-card flex min-w-0 flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-meta text-muted-foreground">
-          {t('library.replyN', { n: index + 1 })} · {t('detect.numbers', { count: client.parseNumbers(sample.text).length })} / {number(sample.expected_count)} · {collectedAt ? t('library.collectedAt', { date: date(collectedAt) }) : t('library.noDate')} · {channel}
+        <h2 className="text-meta text-muted-foreground [overflow-wrap:anywhere]">
+          {t('library.replyN', { n: index + 1 })} · {showModel && batch.request.model && <>{publicMetadata(batch.request.model)} · </>}
+          {t('api.effort')} {level} · {t('detect.numbers', { count: client.parseNumbers(sample.text).length })} / {number(sample.expected_count)} · {collectedAt ? t('library.collectedAt', { date: date(collectedAt) }) : t('library.noDate')} · {channel}
         </h2>
         <Badge className={cn('h-[22px] rounded-[var(--radius-badge)] px-2 text-meta font-medium', sample.completion === 'complete' ? 'bg-success/12 text-success' : 'bg-muted text-muted-foreground')}>
           {t(`library.completion.${sample.completion}`)}
@@ -308,6 +336,7 @@ function SampleReply({ row: { batch, sample }, index }: { row: ReferenceEntry; i
             {channel && <><dt>{t('library.channel')}</dt><dd>{channel}</dd></>}
             {batchId && <><dt>{t('library.batch')}</dt><dd>{batchId}</dd></>}
             {batch.request.model && <><dt>{t('library.requestModel')}</dt><dd>{publicMetadata(batch.request.model)}</dd></>}
+            <dt>{t('api.effort')}</dt><dd>{level}</dd>
             {sample.response_model && <><dt>{t('library.responseModel')}</dt><dd>{publicMetadata(sample.response_model)}</dd></>}
             <dt>{t('library.condition')}</dt><dd>{sample.condition}</dd>
             {sample.evidence_path && <><dt>{t('library.evidence')}</dt><dd>{publicMetadata(sample.evidence_path)}</dd></>}

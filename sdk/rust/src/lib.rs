@@ -9,6 +9,8 @@ mod codec;
 mod data;
 mod error;
 mod features;
+mod numeric;
+mod rerank;
 mod ranker;
 mod request;
 mod sample;

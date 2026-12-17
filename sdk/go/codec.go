@@ -22,10 +22,11 @@ type positionalHead struct {
 }
 
 type calibrationHead struct {
-	Schema  string  `json:"schema"`
-	Method  string  `json:"method"`
-	Tau     float64 `json:"tau"`
-	Binding *struct {
+	Schema    string  `json:"schema"`
+	Method    string  `json:"method"`
+	Tau       float64 `json:"tau"`
+	RerankTau float64 `json:"rerank_tau"`
+	Binding   *struct {
 		BaseSHA256      string   `json:"base_sha256"`
 		ReferenceSHA256 string   `json:"reference_sha256"`
 		ModelIDs        []string `json:"model_ids"`
@@ -35,6 +36,7 @@ type calibrationHead struct {
 
 // detector is the decoded `shared_detector.bin` (shared/shared-detector.ts SharedDetector).
 type detector struct {
+	rerank                [][]float64
 	schema                string
 	baseSHA256            string
 	sourceReferenceSHA256 string
@@ -101,6 +103,7 @@ type rawFeatureBank struct {
 }
 
 type rawHeader struct {
+	Rerank                []f32Ref         `json:"rerank"`
 	Schema                string           `json:"schema"`
 	BaseSHA256            string           `json:"base_sha256"`
 	SourceReferenceSHA256 string           `json:"source_reference_sha256"`
@@ -215,6 +218,15 @@ func decodeDetector(data []byte) (*detector, error) {
 		positional: positionalHead{
 			params: t.params(r.Positional.Params), weights: t.mat(r.Positional.Weights), bias: t.vec(r.Positional.Bias),
 		},
+	}
+	if raw.Rerank != nil {
+		if len(raw.Rerank) != len(d.modelIDs) {
+			return nil, errors.New("invalid shortlist references")
+		}
+		d.rerank = t.mat(raw.Rerank)
+		if d.calibration != nil {
+			d.calibration.Tau = d.calibration.RerankTau
+		}
 	}
 	if t.err != nil {
 		return nil, t.err

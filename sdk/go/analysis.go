@@ -46,7 +46,7 @@ func (d *Detector) score(outputs []Output, strict bool) (analysis *Analysis, err
 		Evidence: Evidence{Insufficient: true},
 	}
 	if used > 0 {
-		a.Sequence = sequenceShape(accepted)
+		a.Sequence = sequenceShape(accepted, det.rerank != nil)
 	}
 	notModel := func() *Analysis {
 		a.Decision, a.PredictionName = "not_model", "Not a model reply"

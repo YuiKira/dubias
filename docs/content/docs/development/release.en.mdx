@@ -10,7 +10,9 @@ icon: Boxes
 
 ## Automatic publishing
 
-The `Publish Dubias CLI` workflow runs on `main`. It starts automatically when the CLI, shared algorithms, reference data, dependencies, or release configuration change, and it also supports manual dispatch. Each build uses `0.0.<Unix time in milliseconds>` as its version and publishes the `latest` tag. No manual version bump or Git tag is required. Release jobs run sequentially, verify a clean installation outside the repository, and check the npm tag after publishing.
+The `Publish Dubias CLI` workflow runs on `main` when the CLI, shared algorithms, reference data, dependencies, or release configuration change. It compares the two ends of the entire push. If `bun.lock` is the only monitored file that changed and only the `sdk/ts` workspace version differs, the check passes and skips CLI publication. A manual run on `main` still publishes.
+
+Release jobs run sequentially. Each job verifies a clean installation outside the repository, then publishes version `0.0.<Unix time in milliseconds>` to npm under the `latest` tag. No manual version bump or Git tag is required.
 
 ## First-time setup
 

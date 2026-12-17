@@ -10,8 +10,9 @@ flowchart LR
     B --> C["Parse the integer sequence"]
     C --> D["Features<br/>value distribution + position blocks + final digits"]
     D --> E["Ranker<br/>frequency ranking · position/order discriminant"]
-    E --> G["Temperature calibration<br/>confidence within the bank"]
-    E --> H["Detection result"]
+    E --> F["Top four · compare three answers"]
+    F --> G["Temperature calibration<br/>confidence within the bank"]
+    F --> H["Detection result"]
     G --> H
 ```
 

@@ -27,7 +27,7 @@ for (const name of ['ink', 'react', 'terminal-link']) {
 // Splitting keeps the dynamically imported commands, and with them Ink and React, out of fpd.js until fpd.ts sets
 // NODE_ENV. Import declarations are hoisted, so a single-file bundle would load them first.
 execFileSync('bun', [
-  'build', resolve(root, 'cli/fpd.ts'), resolve(root, 'cli/bank-worker.ts'), resolve(root, 'cli/retrain-worker.ts'),
+  'build', resolve(root, 'cli/fpd.ts'), resolve(root, 'cli/bank-worker.ts'), resolve(root, 'cli/retrain-worker.ts'), resolve(root, 'cli/fold-worker.ts'),
   '--outdir', resolve(destination, 'bin'),
   '--entry-naming', '[name].js', '--target', 'node', '--splitting',
   '--define', `FPD_BUILD_VERSION=${JSON.stringify(version)}`,

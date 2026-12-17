@@ -1,4 +1,5 @@
-import type { ReferenceRow } from '../shared/builder'
+import { packGroup } from '../shared/rerank'
+import { challengeGroups, type ReferenceRow } from '../shared/builder'
 
 export const ENVIRONMENTS = Array.from({ length: 12 }, (_, i) => i + 1)
 export const environmentName = (environment: number) => `environment-${String(environment).padStart(2, '0')}`
@@ -7,23 +8,34 @@ export type ReferenceGroup = { id: string; model: string; environment: number; r
   recorded_conditions: string[]; reasoning_efforts: (string | null)[] }
 
 export function referencePanel(rows: ReferenceRow[], ids: string[]): ReferenceGroup[] {
-  const first = new Map<string, ReferenceRow>()
-  for (const row of rows) {
-    const key = JSON.stringify([row.source, row.challenge_id])
-    if (!first.has(key)) first.set(key, row)
-  }
-  return ids.flatMap(model => ENVIRONMENTS.map(environment => {
-    const condition = environmentName(environment)
-    const members = Array.from({ length: 3 }, (_, i) => {
-      const query = `query-${String(environment * 3 - 2 + i).padStart(2, '0')}`
-      const row = first.get(JSON.stringify([model, query]))
-      if (!row) throw new Error(`Missing reference challenge: ${model}, ${query}.`)
-      if (!new RegExp(`^${condition}(?:-[pe][0-9a-f]{12})?(?::.*)?$`).test(row.condition_id)) {
-        throw new Error(`Reference condition mismatch: ${model}, ${condition}.`)
-      }
-      return row
+  return ids.flatMap(model => {
+    const own = rows.filter(row => row.source === model)
+    return ENVIRONMENTS.flatMap(environment => {
+      const condition = environmentName(environment)
+      const queries = Array.from({ length: 3 }, (_, i) => `query-${String(environment * 3 - 2 + i).padStart(2, '0')}`)
+      const groups = challengeGroups(own, queries)
+      if (!groups.length) throw new Error(`Missing reference challenge: ${model}, ${queries.find(id => !own.some(r => r.challenge_id === id))}.`)
+      const valid = new RegExp(`^${condition}(?:-[pe][0-9a-f]{12})?(?::.*)?$`)
+      return groups.map((members, index) => {
+        if (members.some(row => !valid.test(row.condition_id))) {
+          throw new Error(`Reference condition mismatch: ${model}, ${condition}.`)
+        }
+        return {
+          id: [model, condition, ...(index ? [members[0].batch_id] : [])].join(':'), model, environment,
+          row_ids: members.map(row => row.row_id), recorded_conditions: members.map(row => row.condition_id),
+          reasoning_efforts: members.map(row => row.reasoning_effort),
+        }
+      })
     })
-    return { id: `${model}:${condition}`, model, environment, row_ids: members.map(row => row.row_id),
-      recorded_conditions: members.map(row => row.condition_id), reasoning_efforts: members.map(row => row.reasoning_effort) }
-  }))
+  })
+}
+
+/** Each row starts with its number of triples, in model order. Only training rows are eligible. */
+export function packReferences(ids: string[], rows: ReferenceRow[], panel: ReferenceGroup[]) {
+  const byId = new Map(rows.map(row => [row.row_id, row.numbers]))
+  return ids.map(id => {
+    const groups = panel.filter(group => group.model === id)
+    if (!groups.length) throw new Error(`No training groups for ${id}.`)
+    return [groups.length, ...groups.flatMap(group => packGroup(group.row_ids.map(key => byId.get(key)!)))]
+  })
 }

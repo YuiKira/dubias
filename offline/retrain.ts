@@ -9,7 +9,7 @@ import type { Bank } from '../shared/types'
 import { atomicWrite, missing, sha256 } from '../cli/storage'
 import { calibrate } from './calibrate'
 import { fileHash, serialize } from './export'
-import { referencePanel } from './reference'
+import { packReferences, referencePanel } from './reference'
 import { fitRanker, prepareTrainingRows } from './train'
 
 async function optionalHash(path: string) {
@@ -39,15 +39,16 @@ export async function retrain(dataDir: string, progress: (message: string) => vo
   const run = `${new Date().toISOString().replace(/[-:.]/g, '')}-${randomUUID().slice(0, 8)}`
   progress(`TRAIN ${run}`)
   const ranker = fitRanker(training, ids)
+  const rerank = packReferences(ids, training, panel)
   const artifact: SharedDetector & { bank_robust_sha256: string; probability_status: string } = {
-    schema: 'shared-detector-v2', source_run: run, base_sha256: sha256(serialize(ranker)),
+    schema: 'shared-detector-v2', source_run: run, base_sha256: sha256(serialize({ ranker, rerank })), rerank,
     source_reference_sha256: referenceSha, bank_built_at: bank.built_at,
     bank_robust_sha256: sha256(serialize(bank.robust)), model_ids: ids,
     response_counts: bank.models.map(model => model.response_count), ranker,
     calibration: null, calibration_sha256: null, probability_status: 'unavailable',
   }
   progress('CALIBRATE 78 held-out ranker fits')
-  const calibration = calibrate(run, training, panel, artifact, progress)
+  const calibration = await calibrate(run, training, panel, artifact, progress, referenceBytes)
   if (!calibration.passed) throw new Error('Nested calibration rejected the detector; the METRICS line above has the gate values.')
 
   progress('EXPORT detector after calibration passed')

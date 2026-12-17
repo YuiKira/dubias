@@ -39,9 +39,9 @@ go get github.com/Ikaleio/dubias/sdk/go@latest
 pip install lmfpd
 ```
 
-The TypeScript SDK runs on Node.js 22+ and Bun 1.4.4+ and has no dependencies once built. Every Rust call is blocking. The Go SDK needs Go 1.23+. Versions 0.2.1 and earlier remain under the old module path `github.com/Ikaleio/lm-detector/sdk/go`; change the import path when upgrading to 0.2.2. The Python SDK needs Python 3.10+ and depends on `httpx`, `zstandard`, and `numpy`.
+The TypeScript SDK runs on Node.js 22+ and Bun 1.4.4+ and has no dependencies once built. Every Rust call is blocking. The Go SDK needs Go 1.23+. When upgrading from Go SDK 0.2.1 or earlier, change the import path from `github.com/Ikaleio/lm-detector/sdk/go` to `github.com/Ikaleio/dubias/sdk/go`. The Python SDK needs Python 3.10+ and depends on `httpx`, `zstandard`, `numpy` and `wasmtime`.
 
-No package contains reference data. On the first load the SDK downloads about 3.6 MB of compressed data and caches it. Later updates to the reference bank need no SDK upgrade; see [Reference data](./data.mdx).
+No package contains reference data. On the first load the SDK downloads about 7.3 MB of compressed data and caches it. The reference data updates automatically. New scoring features require a compatible SDK. See [Reference data](./data.mdx).
 
 ## Score replies
 
@@ -100,7 +100,7 @@ analysis = detector.analyze([
 print(analysis["decision"], analysis["prediction"], analysis["probability"])
 ```
 
-Load once and score as often as you need. Loading parses about 4.5 MB of detector data and takes much longer than one score (see [Performance](#performance)), so do not reload it for every score.
+Load once and score as often as you need. Loading parses about 12 MB of detector data. Reusing the same instance also allows it to reuse reference features. See [Performance](#performance).
 
 ## Check an API channel
 
@@ -169,7 +169,7 @@ A reply is valid when it contains at least `max(80, ceil(expected_count × 0.55)
 
 ## Performance [#performance]
 
-Measured on an Apple Silicon Mac. Scoring times are the median of 20 runs after a warm-up:
+These historical measurements predate shortlist ranking and the expanded reference bank. They cover the first pass on an Apple Silicon Mac. Scoring times are the median of 20 warm runs. A complete three-reply ranking now also compares the leading candidates. The first such call computes their reference features, which later calls can reuse.
 
 | Language | Load the repository's `data/` | Score three replies | Score one reply |
 | --- | --- | --- | --- |
@@ -182,4 +182,4 @@ The Python SDK computes with NumPy, which sums in a different order from the oth
 
 ## Consistent results
 
-All four implementations are checked against the same test data: number parsing, request construction, 13 kinds of streaming and JSON responses, and 12 scoring cases. Scores must agree within a relative error of 10⁻⁹, and text and states must match exactly. In the repository, `bun run sdk:check` checks the four languages in turn.
+All four implementations are checked against the same test data: number parsing, request construction, 13 kinds of streaming and JSON responses, and 14 scoring cases. Scores must agree within a relative error of 10⁻⁹, and text and states must match exactly. In the repository, `bun run sdk:check` checks the four languages in turn.

@@ -39,9 +39,9 @@ go get github.com/Ikaleio/dubias/sdk/go@latest
 pip install lmfpd
 ```
 
-TypeScript 版在 Node.js 22+ 和 Bun 1.4.4+ 上运行，打包后没有依赖。Rust 版的调用都是阻塞的。Go 版要求 Go 1.23+；0.2.1 及更早的版本仍在旧模块路径 `github.com/Ikaleio/lm-detector/sdk/go` 下，升级到 0.2.2 时要改 import 路径。Python 版要求 Python 3.10+，依赖 `httpx`、`zstandard` 和 `numpy`。
+TypeScript 版在 Node.js 22+ 和 Bun 1.4.4+ 上运行，打包后没有依赖。Rust 版的调用都是阻塞的。Go 版要求 Go 1.23+。从 0.2.1 或更早版本升级时，请把旧模块路径 `github.com/Ikaleio/lm-detector/sdk/go` 改为 `github.com/Ikaleio/dubias/sdk/go`。Python 版要求 Python 3.10+，依赖 `httpx`、`zstandard`、`numpy` 和 `wasmtime`。
 
-安装包里不带参考数据。第一次加载时，SDK 下载约 3.6 MB 的压缩数据并缓存，之后参考库更新也不需要升级 SDK，见[参考数据](./data.mdx)。
+安装包里不带参考数据。第一次加载时，SDK 下载约 7.3 MB 的压缩数据并缓存，后续参考数据自动更新，评分算法的更新需要对应版本的 SDK，见[参考数据](./data.mdx)。
 
 ## 给回答评分
 
@@ -100,7 +100,7 @@ analysis = detector.analyze([
 print(analysis["decision"], analysis["prediction"], analysis["probability"])
 ```
 
-加载一次就可以反复评分。加载要解析约 4.5 MB 的检测参数，比一次评分慢得多（见[性能](#performance)），所以不要每次评分都重新加载。
+加载一次就可以反复评分。加载需要解析约 12 MB 的检测参数。复用同一实例还能复用参考特征，见[性能](#performance)。
 
 ## 检测一个 API 渠道
 
@@ -169,7 +169,7 @@ print(result["error"] or result["analysis"]["prediction"])
 
 ## 性能 [#performance]
 
-在一台 Apple Silicon Mac 上测的耗时，评分取预热后 20 次的中位数：
+下表是扩充参考库和引入重排之前的历史数据，只覆盖初排。测量设备为 Apple Silicon Mac，评分耗时取预热后 20 次的中位数。新版对三条完整回答还会比较前四候选，首次计算的参考特征可供后续评分复用。
 
 | 语言 | 加载仓库的 `data/` | 三条回答评分 | 一条回答评分 |
 | --- | --- | --- | --- |
@@ -182,4 +182,4 @@ Python 版用 NumPy 计算，求和顺序和其他语言不同，分数相差在
 
 ## 结果一致性
 
-四种语言的实现都对照同一组测试数据检查：数字解析、请求构造、13 种流式和 JSON 响应的处理，以及 12 组评分结果。评分结果的相对误差不超过 10⁻⁹，文字和状态必须完全相同。在仓库里运行 `bun run sdk:check` 会依次检查四种语言。
+四种语言的实现都对照同一组测试数据检查：数字解析、请求构造、13 种流式和 JSON 响应的处理，以及 14 组评分结果。评分结果的相对误差不超过 10⁻⁹，文字和状态必须完全相同。在仓库里运行 `bun run sdk:check` 会依次检查四种语言。

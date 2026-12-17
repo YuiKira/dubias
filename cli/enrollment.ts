@@ -4,7 +4,7 @@ import { Worker } from 'node:worker_threads'
 import { isDeepStrictEqual } from 'node:util'
 import type { Bank } from '@lmfpd/shared/types'
 import type { ReferenceBatch, ReferenceSample } from '@lmfpd/shared/reference'
-import { parseReference, referenceSamples } from '@lmfpd/shared/reference'
+import { parseReference, referenceEffort, referenceSamples } from '@lmfpd/shared/reference'
 import { parseNumbers } from '@lmfpd/shared/fingerprint-core.js'
 import { loadAttempts, loadManifest, referenceBatch, selectedAttempts, verifyTrace } from './sampling'
 import { atomicWrite, missing, readJson, saveJson, sha256, withLock } from './storage'
@@ -93,9 +93,17 @@ export async function enroll(directory: string, dataDirectory: string, dryRun = 
     validateSamples(existing)
     if (oldBank && (JSON.parse(oldBank) as Bank).reference_sha256 !== sha256(oldReference)) throw new Error('Reference data and derived bank hashes do not match. Recover or rebuild first.')
     const byId = new Map<string, { batch: ReferenceBatch; sample: ReferenceSample }>()
-    const signature = (batch: ReferenceBatch, sample: ReferenceSample) => sha256(JSON.stringify([batch.model.id, batch.source.channel, sample.actual_channel, sample.condition, sample.challenge_id, sample.text.trim()]))
+    const signature = (batch: ReferenceBatch, sample: ReferenceSample) => sha256(JSON.stringify([
+      batch.model.id, batch.request.model, referenceEffort(batch, sample), batch.source.channel,
+      sample.actual_channel, sample.condition, sample.challenge_id, sample.text.trim(),
+    ]))
     const signatures = new Set<string>()
     for (const row of referenceSamples(existing)) { byId.set(row.sample.id, row); signatures.add(signature(row.batch, row.sample)) }
+    // The sampler specifies an identity, not its library display name (e.g. a merged identity).
+    const identity = existing.find(batch => batch.model.id === incoming.model.id)?.model
+    if (identity?.display_name && incoming.model.display_name === undefined) {
+      incoming.model = { ...incoming.model, display_name: identity.display_name }
+    }
     const priorBatch = existing.find(batch => batch.id === incoming.id)
     const { samples: _incomingSamples, ...incomingInfo } = incoming
     if (priorBatch) {

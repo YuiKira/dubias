@@ -32,7 +32,7 @@ Raw collection evidence is published by batch in the [collection archive](https:
 
 ## Maintenance rules
 
-- `fpd sample`, `fpd enroll DIR`, and `fpd retrain --data-dir DIR` can all run outside the repository. Enrollment validates complete batches and raw evidence, deduplicates by model, channel, condition, challenge, and text, and rebuilds the derived bank. Retraining fits the ranker and the confidence calibration offline from the target reference bank. If nested calibration fails, `shared_detector.bin` is not replaced. Neither command keeps backups of previous versions.
+- `fpd sample`, `fpd enroll DIR`, and `fpd retrain --data-dir DIR` can all run outside the repository. Enrollment validates complete batches and raw evidence, deduplicates by identity, requested model, effective reasoning effort, channel, condition, challenge, and text, and rebuilds the derived bank. Retraining fits the ranker and the confidence calibration offline from the target reference bank. If nested calibration fails, `shared_detector.bin` is not replaced. Neither command keeps backups of previous versions.
 - The data bundled with the CLI is read-only. The maintenance destination must be specified explicitly, or confirmed after the CLI detects this repository during interactive enrollment.
 - Publish new raw collection evidence to the archive repository. Include the versioned download URL and SHA-256 in the enrollment PR.
 - The fixed evaluation set lives in the repository's `holdout/` directory and must not be added to the reference bank, the model centroids, or the calibration. Its raw requests and responses are published to the archive repository like the collection evidence, not committed here.
@@ -57,6 +57,20 @@ Tokenizer classes are grouped by authoring lab and series. Tokenizers with ident
 ## Change log
 
 <Accordions type="multiple">
+  <Accordion title="2026-12-17 Astra and Sol multi-effort references and shortlist ranking" id="2026-12-17-astra-sol">
+    Added 360 responses across 10 batches for `openai/gpt-6-astra`, `openai/gpt-6.1-sol`, `openai/gpt-6.2-sol`, `openai/gpt-6.2-astra` and `openai/gpt-6.3-astra`. Each requested model contributed 36 answers at each of `xhigh` and `max`. Streaming Responses requests through OpenRouter pinned the OpenAI provider, disabled fallback and set `max_output_tokens=8192`. GPT-6 Astra and GPT-6.1 Sol still share one identity. The bank contains 3,925 responses across 83 identities.
+
+    All 360 selected responses ended naturally. The archive retains 116 failed attempts (63 local rejections, 42 prompt errors and 11 HTTP 402 responses) and eight interruptions. All 43 attempts marked truncated were excluded. A separate replay archive contains 108 completed answers and 15 unsuccessful attempts with the original evaluation prompts, excluded from training and calibration.
+
+    The unchanged fixed evaluation covered 166/168 groups and 498/504 answers. Top-1 rose from 152 to 154. Gemini 3.7 Flash, GLM 5.3 Flash and DeepSeek V4 Flash each recovered group 2, and DeepSeek V4 Pro recovered group 1. Gemini 3.8 Flash lost group 2 and DeepSeek V4 Flash 0731 lost group 1. MiMo V2.5 group 2 changed from one incorrect prediction to another. Top-3 fell from 98.2% to 97.6% and binary NLL rose from 0.1372 to 0.1560.
+
+    With the original high-effort prompts, GPT-6.3 Astra scored 5/6 at xhigh and 6/6 at max. GPT-6.2 Astra scored 6/6 at both levels. Each of the three other requested models scored 2/2 per level. Combining different rounds of the same prompt set yielded 40/48 and 42/48 for GPT-6.3 Astra, and 48/48 and 47/48 for GPT-6.2 Astra, in xhigh and max order. Each set of 48 reuses 18 answers, so the groups are correlated.
+
+    Nested held-out Top-1 was 1,211/1,285. The reranked temperature τ was 4.026, with binary NLL 0.1335, ECE 0.0066 and AUC 0.9316.
+
+    - [Reference batches](https://github.com/Ikaleio/lm-detector-collections/releases/download/gpt-astra-sol-openrouter-openai-xhigh-max-20261217/gpt-astra-sol-openrouter-openai-xhigh-max-20261217.tar.zst) · SHA-256 `ba27b09a46cfc05f36b262dc1329f58df80c39f1026ca70e403e08a6d1ea227a`
+    - [High-effort evaluation answers](https://github.com/Ikaleio/lm-detector-collections/releases/download/gpt-astra-sol-openrouter-openai-xhigh-max-20261217/holdout-gpt-astra-sol-openrouter-openai-xhigh-max-20261217.tar.zst) · SHA-256 `6276bbd72464c9e6832533a0140471b6087715e91c221cf6f267283a8daeeefa`
+  </Accordion>
   <Accordion title="2026-12-14 Retire the openPangu 2.0 series" id="2026-12-14-retire-openpangu-2-0">
     Removing 36 reference answers each for `openpangu-2.0-pro` and `openpangu-2.0-flash` leaves 83 fingerprint identities and 3,565 answers in the rebuilt bank. The four historical holdout groups remain on record as retired and no longer count toward evaluation. Paired comparisons count only complete groups shared by both runs.
 

@@ -1,9 +1,9 @@
 import { Matrix, SingularValueDecomposition } from 'ml-matrix'
 import { countNumbers, hellingerFeature, orderedBlockFeature, parseNumbers, requestedNumbers, robustScoreNumbers } from './fingerprint-core.js'
 import type { Bank } from './types'
-import type { ReferenceBatch } from './reference'
+import { referenceEffort, type ReferenceBatch } from './reference'
 
-export type ReferenceRow = { row_id:string; source:string; display_name:string; family_id:string; family_name:string; channel:string; condition_id:string; challenge_id:string; reasoning_effort:string|null; numbers:number[]; counts:number[]; h:number[]; o:number[] }
+export type ReferenceRow = { row_id:string; batch_id:string; source:string; display_name:string; family_id:string; family_name:string; channel:string; condition_id:string; challenge_id:string; reasoning_effort:string|null; numbers:number[]; counts:number[]; h:number[]; o:number[] }
 const avg = (xs:number[]) => xs.reduce((a,b)=>a+b,0)/xs.length
 const dot = (a:number[],b:number[]) => a.reduce((s,x,i)=>s+x*b[i],0)
 const unit = (a:number[]) => { const n=Math.max(Math.sqrt(dot(a,a)),1e-12);return a.map(x=>x/n) }
@@ -52,13 +52,33 @@ export function prepareReferenceRows(input:ReferenceBatch[]):ReferenceRow[] {
   const rows:ReferenceRow[]=[]
   for(const batch of input)for(const sample of batch.samples){
     const numbers=requestedNumbers(parseNumbers(sample.text),sample.expected_count),c=countNumbers(numbers)
-    rows.push({row_id:sample.id,source:batch.model.id,display_name:batch.model.display_name??batch.model.id,family_id:batch.model.family,family_name:batch.model.family_name,channel:sample.actual_channel??batch.source.channel,condition_id:sample.condition,challenge_id:sample.challenge_id,reasoning_effort:sample.reasoning_effort??batch.request.reasoning_effort,numbers,counts:c,h:hellingerFeature(c),o:orderedBlockFeature(numbers)})
+    rows.push({row_id:sample.id,batch_id:batch.id,source:batch.model.id,display_name:batch.model.display_name??batch.model.id,family_id:batch.model.family,family_name:batch.model.family_name,channel:sample.actual_channel??batch.source.channel,condition_id:sample.condition,challenge_id:sample.challenge_id,reasoning_effort:referenceEffort(batch,sample),numbers,counts:c,h:hellingerFeature(c),o:orderedBlockFeature(numbers)})
   }
   return rows
+}
+
+/** Keep parallel collections separate. Legacy imports sometimes split one suite across several files. */
+export function challengeGroups(rows: ReferenceRow[], challenges: string[]): ReferenceRow[][] {
+  const batches = new Map<string, Map<string, ReferenceRow>>()
+  const first = new Map<string, ReferenceRow>()
+  for (const row of rows) {
+    if (!challenges.includes(row.challenge_id)) continue
+    let batch = batches.get(row.batch_id)
+    if (!batch) {
+      batch = new Map()
+      batches.set(row.batch_id, batch)
+    }
+    if (!batch.has(row.challenge_id)) batch.set(row.challenge_id, row)
+    if (!first.has(row.challenge_id)) first.set(row.challenge_id, row)
+  }
+  const complete = [...batches.values()].filter(batch => batch.size === challenges.length)
+  if (!complete.length && first.size === challenges.length) complete.push(first)
+  return complete.map(batch => challenges.map(id => batch.get(id)!))
 }
 export function buildBank(input:ReferenceBatch[],progress:(message:string)=>void=()=>{}):Bank {
   const rows=prepareReferenceRows(input)
   const models=[...new Set(rows.map(r=>r.source))]
+  const modelRows=models.map(model=>rows.filter(row=>row.source===model))
   const robust=fitRobustBank(rows,models)
   const calibration:Bank['calibration']={}
   for(const n of [1,2,3]){
@@ -71,11 +91,11 @@ export function buildBank(input:ReferenceBatch[],progress:(message:string)=>void
         const selected=new Set(ids),train=rows.filter(r=>!selected.has(r.challenge_id))
         if(models.some(m=>!train.some(r=>r.source===m)))continue
         const artifact=fitRobustBank(train,models)
-        models.forEach((model,truth)=>{
-          const held=rows.filter(r=>r.source===model&&selected.has(r.challenge_id))
-          if(held.length!==n)return
-          const scores=held.map(r=>robustScoreNumbers(r.numbers,{robust:artifact}))
-          records.push({truth,scores:models.map((_,i)=>avg(scores.map(s=>s[i])))})
+        modelRows.forEach((own,truth)=>{
+          for (const held of challengeGroups(own,ids)) {
+            const scores=held.map(r=>robustScoreNumbers(r.numbers,{robust:artifact}))
+            records.push({truth,scores:models.map((_,i)=>avg(scores.map(s=>s[i])))})
+          }
         })
       }
     }

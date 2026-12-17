@@ -74,7 +74,7 @@ pip install lmfpd                                 # Python 3.10+
 ```ts
 import { loadDetector } from 'lmfpd-sdk'
 
-const detector = await loadDetector()  // The first load downloads about 3.6 MB of reference data and caches it
+const detector = await loadDetector()  // The first load downloads about 7.3 MB of reference data and caches it
 const result = await detector.detect({
   baseUrl: 'https://api.example.com/v1', apiKey: process.env.API_KEY!, model: 'gpt-6-astra', api: 'chat_completions',
 })

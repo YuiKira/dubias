@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { motion, useMotionValueEvent, useSpring } from 'framer-motion'
 import { Info, TriangleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -66,7 +67,9 @@ export function ResultPanel({ result, palette, anomalous, mode, onReplacePrompts
             <div className="flex min-w-0 flex-col-reverse items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="text-meta text-muted-foreground">{t('detect.topLabel')}</span>
-                <span className="text-display [overflow-wrap:anywhere]">{top.display_name}</span>
+                <Link to={`/library/${encodeURIComponent(top.model)}`} className="text-display rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [overflow-wrap:anywhere]">
+                  {top.display_name}
+                </Link>
                 {top.family_name && <span className="text-body text-muted-foreground">{top.family_name}</span>}
               </div>
               {logo && <PixelShader effect="logo" image={logo} className="size-12 shrink-0 text-foreground sm:size-18" />}

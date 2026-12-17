@@ -4,7 +4,7 @@ description: The SDKs download the detector at runtime. Sources, local folders, 
 icon: CloudDownload
 ---
 
-No SDK package contains reference data. Scoring needs the detector `shared_detector.bin`, which the SDKs download at runtime: about 3.6 MB compressed and 4.5 MB uncompressed. After a model is enrolled or the detector is retrained, the SDKs pick up the new data on their own, without an upgrade.
+No SDK package contains reference data. The SDK downloads `shared_detector.bin` at runtime. The December 17, 2026 build is about 7.3 MB compressed and 12 MB uncompressed. The cache refreshes automatically after a bank update. The scoring algorithm ships with the SDK. All four SDKs support [shortlist ranking](../principles/ranking.mdx) starting with version 0.3.0. Earlier versions use the first pass and its own calibration when reading this build.
 
 A load takes three settings: where the data comes from (`source`), where downloaded data is cached (`cache`), and how often the cache is checked for updates (`ttl`).
 

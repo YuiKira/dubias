@@ -5,7 +5,7 @@ import { decodeDetector } from '@lmfpd/shared/detector-codec'
 import { parseNumbers, requestedNumbers } from '@lmfpd/shared/fingerprint-core.js'
 import { paletteCells, paletteCoordinates, type FingerprintPalette } from '@lmfpd/shared/palette'
 import { redactPrivateMetadata } from '@lmfpd/shared/privacy'
-import { parseReference, referenceSamples } from '@lmfpd/shared/reference'
+import { countEfforts, parseReference, referenceEffort, referenceSamples } from '@lmfpd/shared/reference'
 import { nearestModels, supportsSharedDetector } from '@lmfpd/shared/shared-detector'
 import { assertTokenizerBank } from '@lmfpd/shared/tokenizer-bank'
 import type { BankModel } from '@lmfpd/shared/types'
@@ -20,7 +20,7 @@ if (bank.reference_sha256 !== createHash('sha256').update(referenceBytes).digest
   throw new Error('参考数据与派生库不匹配，不能发布。请先完成入库或重建。')
 }
 const batches = parseReference(referenceBytes)
-const sampleCounts = new Map<string, number>()
+const efforts = new Map<string, (string | null)[]>()
 /** Answers with at least the 80 valid numbers that training requires; each model's palette averages them. */
 const answers = new Map<string, number[][]>()
 /**
@@ -30,14 +30,16 @@ const answers = new Map<string, number[][]>()
 const addedAt = new Map<string, number>()
 const updatedAt = new Map<string, number>()
 for (const { batch, sample } of referenceSamples(batches)) {
-  sampleCounts.set(batch.model.id, (sampleCounts.get(batch.model.id) ?? 0) + 1)
+  const levels = efforts.get(batch.model.id) ?? []
+  levels.push(referenceEffort(batch, sample))
+  efforts.set(batch.model.id, levels)
   const numbers = requestedNumbers(parseNumbers(sample.text), sample.expected_count)
   if (numbers.length >= 80) answers.set(batch.model.id, [...answers.get(batch.model.id) ?? [], numbers])
   const time = Date.parse(batch.created_at ?? sample.started_at ?? sample.finished_at ?? '')
   if (time < (addedAt.get(batch.model.id) ?? Infinity)) addedAt.set(batch.model.id, time)
   if (time > (updatedAt.get(batch.model.id) ?? -Infinity)) updatedAt.set(batch.model.id, time)
 }
-if (sampleCounts.size !== bank.models.length || bank.models.some((model: { id: string; response_count: number }) => sampleCounts.get(model.id) !== model.response_count)) {
+if (efforts.size !== bank.models.length || bank.models.some((model: BankModel) => efforts.get(model.id)?.length !== model.response_count)) {
   throw new Error('参考样本数与派生库不匹配，不能发布。')
 }
 const references = batches.map(batch => JSON.stringify(redactPrivateMetadata(batch))).join('\n') + '\n'
@@ -53,6 +55,7 @@ publicBank.reference_sha256 = createHash('sha256').update(references).digest('he
 if (!supportsSharedDetector(bank, detector)) throw new Error('派生库与检测器不匹配，不能发布。请先运行 fpd retrain。')
 nearestModels(detector).forEach((neighbors, i) => { publicBank.models[i].nearest_models = neighbors })
 for (const model of publicBank.models as BankModel[]) {
+  model.reference_efforts = countEfforts(efforts.get(model.id)!)
   const added = addedAt.get(model.id), updated = updatedAt.get(model.id)
   if (added !== undefined) model.added_at = new Date(added).toISOString()
   if (updated !== undefined) model.updated_at = new Date(updated).toISOString()
@@ -94,4 +97,4 @@ await writeFile('web/public/data/bundle.json', JSON.stringify({
 }))
 await mkdir('web/.generated', { recursive: true })
 await writeFile('web/.generated/unified_bank.json', JSON.stringify(publicBank, null, 2) + '\n')
-console.log(`Synced ${batches.length} reference batches, ${[...sampleCounts.values()].reduce((sum, count) => sum + count, 0)} samples and their derived bank.`)
+console.log(`Synced ${batches.length} reference batches, ${batches.reduce((sum, b) => sum + b.samples.length, 0)} samples and their derived bank.`)

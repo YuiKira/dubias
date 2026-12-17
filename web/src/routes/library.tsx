@@ -13,6 +13,8 @@ import { useLoadedBank } from '@/lib/bank-context'
 import { useI18n } from '@/i18n'
 import * as client from '@/lib/client'
 import { describeError } from '@/lib/errors'
+import { effortLabel, referenceLevels } from '@/lib/reference-effort'
+import { countEfforts } from '@lmfpd/shared/reference'
 import type { BankModel } from '@lmfpd/shared/types'
 
 type Sort = 'updated' | 'samples' | 'name'
@@ -26,17 +28,22 @@ export default function LibraryRoute() {
   const { t, number, date } = i18n
   const [query, setQuery] = useState('')
   const [families, setFamilies] = useState<string[]>([])
+  const [efforts, setEfforts] = useState<(string | null)[]>([])
   const [sort, setSort] = useState<Sort>('updated')
 
   const allFamilies = useMemo(() => [...new Set(bank.models.map(m => m.family_name))].sort((a, b) => a.localeCompare(b)), [bank])
+  const levels = useMemo(() => countEfforts(bank.models.flatMap(m => m.reference_efforts?.map(e => e.effort) ?? [])), [bank])
   const total = bank.models.reduce((s, m) => s + m.response_count, 0)
   const models = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = bank.models.filter(m => (!q || `${m.display_name} ${m.id} ${m.family_name}`.toLowerCase().includes(q)) && (!families.length || families.includes(m.family_name)))
+    const list = bank.models.filter(m =>
+      (!q || `${m.display_name} ${m.id} ${m.family_name}`.toLowerCase().includes(q)) &&
+      (!families.length || families.includes(m.family_name)) &&
+      (!efforts.length || m.reference_efforts?.some(item => efforts.includes(item.effort))))
     const order = sort === 'updated' ? byUpdated : sort === 'samples' ? (a: BankModel, b: BankModel) => b.response_count - a.response_count : () => 0
     return list.sort((a, b) => order(a, b) || a.display_name.localeCompare(b.display_name))
-  }, [bank, query, families, sort])
-  const filtered = Boolean(query || families.length)
+  }, [bank, query, families, efforts, sort])
+  const filtered = Boolean(query || families.length || efforts.length)
 
   return (
     <div className="fp-page-wide">
@@ -47,22 +54,10 @@ export default function LibraryRoute() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('library.search')} aria-label={t('library.search')} className="h-9 w-72 max-w-full" />
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" className="h-9" />}>
-            {t('library.family')}{families.length ? ` · ${number(families.length)}` : ''}
-            <ChevronDown data-icon="inline-end" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
-            <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => setFamilies([])}>{t('library.allFamilies')}</DropdownMenuItem>
-            {allFamilies.map(f => (
-              <DropdownMenuCheckboxItem key={f} checked={families.includes(f)} onCheckedChange={on => setFamilies(cur => (on ? [...cur, f] : cur.filter(x => x !== f)))}>
-                {f}
-              </DropdownMenuCheckboxItem>
-            ))}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <LibraryFilter label={t('library.family')} all={t('library.allFamilies')} options={allFamilies}
+          selected={families} onChange={setFamilies} display={value => value} />
+        {levels.length > 0 && <LibraryFilter label={t('api.effort')} all={t('library.allEfforts')} options={levels.map(item => item.effort)}
+          selected={efforts} onChange={setEfforts} display={value => effortLabel(value, t)} />}
         <Segmented label={t('library.sort')} value={sort} onChange={setSort} options={[{ value: 'updated', label: t('library.sortByUpdated') }, { value: 'samples', label: t('library.sortBySamples') }, { value: 'name', label: t('library.sortByName') }]} />
         <div className="ms-auto">
           <DropdownMenu>
@@ -88,6 +83,7 @@ export default function LibraryRoute() {
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="h-11 px-4">{t('library.colModel')}</TableHead>
                   <TableHead className="h-11 px-4">{t('library.colFamily')}</TableHead>
+                  <TableHead className="h-11 px-4">{t('api.effort')}</TableHead>
                   <TableHead className="h-11 px-4 text-right">{t('library.colSamples')}</TableHead>
                   <TableHead className="h-11 px-4 text-right">{t('library.colNumbers')}</TableHead>
                   <TableHead className="h-11 px-4">{t('library.colSources')}</TableHead>
@@ -105,7 +101,7 @@ export default function LibraryRoute() {
                   <span className="flex min-w-0 flex-col gap-1">
                     <span className="text-body font-medium [overflow-wrap:anywhere]">{m.display_name}</span>
                     {m.display_name !== m.id && <span className="fp-mono text-meta text-muted-foreground [overflow-wrap:anywhere]">{m.id}</span>}
-                    <span className="text-meta text-muted-foreground [overflow-wrap:anywhere]">{m.family_name} · {t('library.samplesCount', { n: m.response_count })}</span>
+                    <span className="text-meta text-muted-foreground [overflow-wrap:anywhere]">{[m.family_name, t('library.samplesCount', { n: m.response_count }), referenceLevels(m, t)].filter(Boolean).join(' · ')}</span>
                   </span>
                 </Link>
               </li>
@@ -118,7 +114,7 @@ export default function LibraryRoute() {
             <EmptyMedia><PixelShader effect="static" className="h-16 w-40 rounded-lg text-muted-foreground/45" /></EmptyMedia>
             <EmptyTitle>{t(filtered ? 'library.empty' : 'library.emptyBank')}</EmptyTitle>
           </EmptyHeader>
-          {filtered && <EmptyContent><Button variant="outline" size="sm" onClick={() => { setQuery(''); setFamilies([]) }}>{t('library.clearFilters')}</Button></EmptyContent>}
+          {filtered && <EmptyContent><Button variant="outline" size="sm" onClick={() => { setQuery(''); setFamilies([]); setEfforts([]) }}>{t('library.clearFilters')}</Button></EmptyContent>}
         </Empty>
       )}
       <p className="text-meta text-muted-foreground">{t('library.builtAt', { date: date(bank.built_at) })} · {number(models.length)} / {number(bank.models.length)}</p>
@@ -142,9 +138,35 @@ function ModelRow({ model }: { model: BankModel }) {
         </Link>
       </TableCell>
       <TableCell className="px-4 py-0 text-muted-foreground">{model.family_name}</TableCell>
+      <TableCell className="px-4 py-0 whitespace-normal text-muted-foreground [overflow-wrap:anywhere]">{referenceLevels(model, t) || '—'}</TableCell>
       <TableCell className="px-4 py-0 text-right">{number(model.response_count)}</TableCell>
       <TableCell className="px-4 py-0 text-right">{number(model.valid_number_count)}</TableCell>
       <TableCell className="px-4 py-0 text-muted-foreground">{Object.keys(model.sources).join(' / ')}</TableCell>
     </TableRow>
+  )
+}
+
+function LibraryFilter<T extends string | null>({ label, all, options, selected, onChange, display }: {
+  label: string; all: string; options: T[]; selected: T[]; onChange: (value: T[]) => void; display: (value: T) => string
+}) {
+  const { number } = useI18n()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" className="h-9" />}>
+        {label}{selected.length ? ' · ' + number(selected.length) : ''}
+        <ChevronDown data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => onChange([])}>{all}</DropdownMenuItem>
+          {options.map(value => (
+            <DropdownMenuCheckboxItem key={value ?? ''} checked={selected.includes(value)}
+              onCheckedChange={on => onChange(on ? [...selected, value] : selected.filter(v => v !== value))}>
+              {display(value)}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

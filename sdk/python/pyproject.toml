@@ -1,6 +1,6 @@
 [project]
 name = "lmfpd"
-version = "0.2.2"
+version = "0.3.0"
 description = "Language-model fingerprint detection: offline scoring, challenges, and live detection."
 readme = "README.md"
 license = "MIT"
@@ -8,6 +8,7 @@ requires-python = ">=3.10"
 dependencies = [
     "httpx[socks]>=0.28",
     "numpy>=1.26",
+    "wasmtime>=30",
     "zstandard>=0.23",
 ]
 

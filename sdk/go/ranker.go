@@ -208,6 +208,11 @@ func (d *detector) rankNumbers(numbers [][]int) ([]float64, error) {
 			return nil, errNonFinite
 		}
 	}
+	if d.rerank != nil && len(numbers) == 3 {
+		if err := adjustShortlist(ranking, numbers, d.rerank); err != nil {
+			return nil, err
+		}
+	}
 	return ranking, nil
 }
 
@@ -257,7 +262,11 @@ func nearbyPairShare(numbers []int) float64 {
 	return float64(close) / float64(pairs)
 }
 
-func sequenceShape(numbers [][]int) *Sequence {
+func sequenceShape(numbers [][]int, rerank bool) *Sequence {
+	nearbyLimit := sequenceLimits.nearbyPairShare
+	if rerank {
+		nearbyLimit = .08
+	}
 	autocorrelations := make([]float64, len(numbers))
 	smallSteps := make([]float64, len(numbers))
 	nearbyPairs := make([]float64, len(numbers))
@@ -289,5 +298,5 @@ func sequenceShape(numbers [][]int) *Sequence {
 	}
 	a, s := median(autocorrelations), median(smallSteps)
 	return &Sequence{Autocorrelation: a, SmallStepShare: s,
-		ModelLike: a <= sequenceLimits.autocorrelation || s <= sequenceLimits.smallStepShare || median(nearbyPairs) <= sequenceLimits.nearbyPairShare}
+		ModelLike: a <= sequenceLimits.autocorrelation || s <= sequenceLimits.smallStepShare || median(nearbyPairs) <= nearbyLimit}
 }

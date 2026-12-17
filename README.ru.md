@@ -74,7 +74,7 @@ pip install lmfpd                                 # Python 3.10+
 ```ts
 import { loadDetector } from 'lmfpd-sdk'
 
-const detector = await loadDetector()  // При первом запуске SDK скачивает и кэширует около 3,6 МБ данных
+const detector = await loadDetector()  // При первом запуске SDK скачивает и кэширует около 7,3 МБ данных
 const result = await detector.detect({
   baseUrl: 'https://api.example.com/v1', apiKey: process.env.API_KEY!, model: 'gpt-6-astra', api: 'chat_completions',
 })

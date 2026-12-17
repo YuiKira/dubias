@@ -74,7 +74,7 @@ pip install lmfpd                                 # Python ≥ 3.10
 ```ts
 import { loadDetector } from 'lmfpd-sdk'
 
-const detector = await loadDetector()  // 首次下载约 3.6 MB 参考数据并缓存
+const detector = await loadDetector()  // 首次下载约 7.3 MB 参考数据并缓存
 const result = await detector.detect({
   baseUrl: 'https://api.example.com/v1', apiKey: process.env.API_KEY!, model: 'gpt-6-astra', api: 'chat_completions',
 })

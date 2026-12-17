@@ -1,6 +1,6 @@
 ---
 title: Ranking and calibration
-description: A frequency ranking and a position/order discriminant set the candidate order with equal weights, and a temperature softmax gives the confidence within the reference bank.
+description: First-pass ranking, a comparison of the four leading candidates and confidence calibration within the reference bank.
 icon: ListOrdered
 ---
 
@@ -8,7 +8,7 @@ icon: ListOrdered
 
 Before ranking, the detector checks how consecutive numbers change. Language-model replies in the reference bank usually jump between distant values: lag-1 autocorrelation is clearly negative, and steps of 20 or less are rare. Program-generated random numbers, sorted numbers and shuffled replies usually lack both features.
 
-For each valid answer, the detector measures lag-1 autocorrelation and the share of adjacent pairs that differ by at most 20. Some model replies avoid similar values over several positions, so the detector also counts all pairs one, two or three positions apart and measures the share that differ by at most 20. Each pair counts once. The detector takes the median of each measure across valid answers. It withholds the ranking only if all three medians exceed their limits: −0.23, 5% and 7%, respectively. The first two limits come from the 99.5% quantiles over the reference bank’s three-answer groups.
+For each valid answer, the detector measures lag-1 autocorrelation and the share of adjacent pairs that differ by at most 20. Some model replies avoid similar values over several positions, so the detector also counts all pairs one, two or three positions apart and measures the share that differ by at most 20. Each pair counts once. The detector takes the median of each measure across valid answers. It withholds the ranking only if all three medians exceed their limits: −0.23, 5% and 8%, respectively. The first two limits come from the 99.5% quantiles over the reference bank’s three-answer groups.
 
 This check filters sequence shapes. It cannot prove where the numbers came from, and passing it does not confirm that a language model generated the reply.
 
@@ -37,9 +37,19 @@ The position/order discriminant $q$ is an LDA with shrinkage 0.5. It uses four f
 
 Each block is standardized and normalized to unit length, then concatenated with its weight. The ranker standardizes the discriminant values of each answer across the candidates, then averages them over the answers.
 
-The ranking score $s$ sets the candidate order. The weights of the two scores and the shrinkage come from leave-one-environment-out cross-validation on the reference bank. The fixed evaluation set does not take part in this selection.
+The first pass orders the candidates by $s$. The blend weights and shrinkage come from leave-one-environment-out cross-validation on the reference bank.
+
+## Comparing the four leading candidates
+
+For three complete replies, the detector compares the four leading candidates using their reference triples. Each candidate receives equal total weight regardless of the number of batches. The detector uses the number sequences alone. It keeps different reasoning levels under the same identity and does not use the requested model, effort or provider as a feature.
+
+The comparison combines a linear kernel (75%) for distribution, order, repetition and agreement between replies with a radial basis kernel (25%) for turns, nearby choices, coverage, local variation and overall sequence statistics. A ridge regression fitted to these references adds a correction to each shortlisted score. Other candidates retain their scores. The final scores determine the ranking and enter the softmax below.
+
+Partial rankings stop after the first pass. Legacy detectors retain the 7% limit on pairs one to three positions apart. New detectors store separate temperatures for the first pass and the full ranking so older clients can still use the first pass.
 
 ## Confidence calibration [#calibration]
+
+During retraining, each batch with all three challenges in a reference environment supplies its own calibration group. This keeps different effort levels and request models from being mixed within a group. A per-challenge override stays in its original batch. For older imports with no complete batch for that environment, the first recorded answer for each challenge forms one group. Every fold excludes the held environment across all batches, models and efforts.
 
 The confidence is calculated only when all three answers are valid and the calibration in `data/shared_detector.bin` matches the detector. It is a temperature softmax within the reference bank:
 

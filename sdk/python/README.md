@@ -12,7 +12,7 @@ pip install lmfpd
 uv build                   # from sdk/python; writes the sdist and wheel to dist/
 ```
 
-Python 3.10 or newer. Dependencies: `httpx` (with SOCKS support), `zstandard`, and `numpy`.
+Python 3.10 or newer. It uses `httpx` (with SOCKS support), `zstandard`, `numpy` and `wasmtime`. The wheel includes the WebAssembly reranker.
 
 ## Loading reference data
 
@@ -23,7 +23,7 @@ Python 3.10 or newer. Dependencies: `httpx` (with SOCKS support), `zstandard`, a
   network.
 - **URLs:** sources are tried in order: `https://lm.ikale.io/data/`, then the mainland-China mirror
   `https://cdn.jsdmirror.com/npm/lmfpd-data@latest/`. Only `bundle.json` and the detector are downloaded (about
-  3.6 MB compressed, 4.5 MB uncompressed). Files are not checksum-verified.
+  7.3 MB compressed, 12 MB uncompressed). Files are not checksum-verified.
 - **Cache:** one file, `cache`, defaulting to `<OS cache dir>/lmfpd/data.bin` (`$XDG_CACHE_HOME`,
   `~/Library/Caches`, `%LOCALAPPDATA%`, or `~/.cache`). Its modification time is the last check against the sources.
   - With a cache, `load()` returns it at once. When the last check is `ttl` seconds old or more (0 checks on every

@@ -67,6 +67,24 @@ export interface ReferenceBatch extends BatchInfo {
   samples: ReferenceSample[]
 }
 
+/** Empty settings omit the parameter. A null value means the old record has no information. */
+export function referenceEffort(batch: ReferenceBatch, sample: ReferenceSample): string | null {
+  const effort = sample.reasoning_effort ?? batch.request.reasoning_effort
+  return effort == null ? null : effort.trim() || 'default'
+}
+
+const effortOrder = ['default', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+
+export function countEfforts(values: (string | null)[]) {
+  const counts = new Map<string | null, number>()
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1)
+  const order = (value: string | null) => {
+    const index = effortOrder.indexOf(value ?? '')
+    return index < 0 ? effortOrder.length : index
+  }
+  return [...counts].sort(([a], [b]) => order(a) - order(b)).map(([effort, count]) => ({ effort, count }))
+}
+
 export function apiFormat(format: RequestFormat): ApiConfig['format'] {
   return format === 'chat_completions' ? 'openai' : format === 'messages' ? 'anthropic' : format
 }

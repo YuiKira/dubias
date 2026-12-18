@@ -209,7 +209,7 @@ func (d *detector) rankNumbers(numbers [][]int) ([]float64, error) {
 		}
 	}
 	if d.rerank != nil && len(numbers) == 3 {
-		if err := adjustShortlist(ranking, numbers, d.rerank); err != nil {
+		if err := d.rerank.adjust(ranking, numbers); err != nil {
 			return nil, err
 		}
 	}

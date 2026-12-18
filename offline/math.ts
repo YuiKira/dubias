@@ -55,17 +55,20 @@ export function withinClassCovariance(values: number[][], labels: number[], clas
       covariance[j][i] = value
     }
   }
-  return { centers, covariance }
+  return { centers, covariance, counts }
 }
 
 /** Solve the regularized covariance system without forming its inverse. */
 export function fitDiscriminant(values: number[][], labels: number[], classes: number,
   shrinkage: number, equalClassCovariance: boolean) {
-  const { centers, covariance } = withinClassCovariance(values, labels, classes, shrinkage, equalClassCovariance)
+  const { centers, covariance, counts } = withinClassCovariance(values, labels, classes, shrinkage, equalClassCovariance)
   const centerMatrix = new Matrix(centers.map(row => Array.from(row)))
   const system = new CholeskyDecomposition(new Matrix(covariance.map(row => Array.from(row))))
   const weights = system.solve(centerMatrix.transpose()).transpose().to2DArray()
-  const bias = weights.map((row, k) => -.5 * dot(row, Array.from(centers[k]))
+  // The squared norm of a sample centroid includes estimation noise. In d whitened
+  // dimensions its expectation is inflated by d/n (approximate under shrinkage).
+  // Correct the intercept using only the rows available in this training fold.
+  const bias = weights.map((row, k) => -.5 * (dot(row, Array.from(centers[k])) - row.length / counts[k])
     + (equalClassCovariance ? -Math.log(classes) : 0))
   if (!weights.every(row => row.every(Number.isFinite)) || !bias.every(Number.isFinite)) {
     throw new Error('Discriminant fitting produced nonfinite parameters.')

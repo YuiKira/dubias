@@ -79,7 +79,7 @@
     },
     "sdk/ts": {
       "name": "@lmfpd/sdk",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "dependencies": {
         "@lmfpd/shared": "workspace:*",
         "fzstd": "^0.1.1",

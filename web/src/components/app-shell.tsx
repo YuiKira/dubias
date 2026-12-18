@@ -220,11 +220,9 @@ function useBank() {
   const [failed, setFailed] = useState(false)
   const load = () => {
     setFailed(false)
-    client.loadBank().then(bank => {
-      setBank(bank)
-      // Scoring is the only step that needs the detector, so it downloads in the background once the page can render.
-      loadDetector().catch(() => {})
-    }).catch(() => setFailed(true))
+    client.loadBank().then(setBank).catch(() => setFailed(true))
+    // Load in parallel. The page can render as soon as the small index arrives.
+    loadDetector().catch(() => {})
   }
   useEffect(load, [])
   return { bank, failed, reload: load }

@@ -84,6 +84,11 @@ await mkdir('web/public/data', { recursive: true })
 await mkdir('web/public/data/chunks')
 await publish('unified_reference.jsonl', references)
 await publish('unified_bank.json', JSON.stringify(publicBank))
+// The web UI only needs the public model index. Keep full statistics in the export.
+await publish('bank_index.json', JSON.stringify({
+  ...publicBank, robust: null,
+  models: publicBank.models.map(({ frequency_references, ...model }: BankModel) => model),
+}))
 await publish('shared_detector.bin', detectorBytes)
 await publish('tokenizer_bank.json', tokenizerBankText)
 await publish('fingerprint_palette.json', paletteText)

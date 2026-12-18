@@ -1,7 +1,7 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { parseNumbers } from '../shared/fingerprint-core.js'
-import { analyzeSharedOutputs, supportsSharedDetector } from '../shared/shared-detector'
+import { analyzeSharedOutputs, rankingTemperature, supportsSharedDetector } from '../shared/shared-detector'
 import { decodeDetector } from '../shared/detector-codec'
 import type { SharedDetector } from '../shared/shared-detector'
 import { root, manifestPath, samplesPath, json, hash, save, sampleId, samplePrompt } from './shared'
@@ -199,7 +199,7 @@ const table = bank.models.flatMap((m: any) => {
 const changedRows = changes.map((c: any) => `- ${c.group}：${c.before} → ${c.after}（${c.before_correct ? '正确' : '错误'} → ${c.after_correct ? '正确' : '错误'}）`).join('\n')
 const failureRows = groups.flatMap(g => g.samples.filter((s: any) => s.status !== 'accepted').map((s: any) => {const attempts = byId.get(s.id) || []; const last = attempts[attempts.length - 1]; return `- ${g.model} ${g.group}：${last?.error || '尚无有效回答'}（已记录 ${s.attempts} 次尝试）`})).join('\n')
 const evidenceDescription = detector.calibration
-  ? `使用冻结的集成排名与排名温度校准层（tau ${(detector.calibration.rerank_tau ?? detector.calibration.tau).toFixed(3)}，${detector.calibration.calibration_run}）。置信度是 ${detector.model_ids.length} 个参考身份上的闭集概率，按留出环境的参考预测拟合，不含库外概率项；不按固定阈值自动确认身份。`
+  ? `使用冻结的集成排名与排名温度校准层（tau ${rankingTemperature(detector)?.toFixed(3)}，${detector.calibration.calibration_run}）。置信度是 ${detector.model_ids.length} 个参考身份上的闭集概率，按留出环境的参考预测拟合，不含库外概率项；不按固定阈值自动确认身份。`
   : `使用冻结的集成排名。全部 ${detector.model_ids.length} 模型尚无匹配的校准层，置信度为空，不套用旧的 85% 门槛。身份未确认不等于已判定未知。`
 const confidenceSummary = confidenceNll!==null && confidenceBrier!==null && confidenceEce!==null ? `第一候选置信度的二元误差：NLL ${confidenceNll.toFixed(4)}；Brier ${confidenceBrier.toFixed(4)}；ECE ${confidenceEce.toFixed(4)}。本段只评估当前库内固定测试，库外误报需另行回放。` : ''
 const markdown = `# 固定测试集评估\n\n完整三样本组命中 **${correct}/${groups.length}**；已完成 **${complete.length}/${groups.length}** 组、**${metrics.accepted_samples}/${metrics.planned_samples}** 条有效回答。\n\n${confidenceSummary}\n\n证据标识：完整组中 ${metrics.insufficient_evidence_complete_groups}/${complete.length} 组标为证据不足，仍保留候选排名。${evidenceDescription}\n\n完整组条件准确率：${pct(metrics.full_group_top1_over_complete)}；Top-3：${pct(metrics.full_group_top3_over_complete)}；家族准确率：${pct(metrics.family_accuracy_over_complete)}。首次已记录尝试按当前网页评分流程计分：${pct(metrics.first_pass_ui_top1_over_planned)}。\n\n| 模型 | 第 1 组 | 第 2 组 |\n|---|---|---|\n${table}\n\n与上次报告${comparable ? `使用相同回答配对比较，完整组命中数变化 ${report.comparison.correct_group_delta}；${sameScorer ? "评分方法相同" : "评分方法有变化"}。` : '不可直接比较：测试数据或评分代码不同，或尚无上次报告。'}\n\n${changedRows || '本次没有可列出的预测变动。'}\n\n未获得有效回答：\n\n${failureRows || '无。'}\n\n未覆盖模型：${report.uncovered_models.join('、') || '无'}。疑似训练重合：${textOverlaps.length} 条输出、${promptOverlaps.length} 条提示词。\n\n用户授权的混用前缀修订：${manifest.prompt_revisions?.length || 0} 次，按实际尝试保留原始及新提示词。\n\n采集当前输出上限：${manifest.profile.output_limit}。历史请求上限与数量：${JSON.stringify(report.collection_profiles.recorded_output_limits)}。用户更改上限前的完整回答保留；首次尝试指标使用首次已落盘记录，不包含切换配置时未完成落盘的在途请求。\n\n每个原始型号仅两组，合并指纹身份保留各原始型号的全部组。结果用于观察回归，不代表稳定的真实准确率。测试集反复用于调整算法后属于回归验证集，不能继续作为一次性独立泛化评估。失败和缺失不从总计划组数中消失；条件准确率仅使用完整组。所有模型按记录的上游响应及渠道标签评估，不能据此独立认证后端身份。\n\n报告时间：${report.generated_at}。参考数据 SHA-256：\`${referenceHash}\`。\n`

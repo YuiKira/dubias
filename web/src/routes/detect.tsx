@@ -11,7 +11,6 @@ import { PixelShader, PixelSpinner } from '@/components/pixel-shader'
 import { downloadBytes, downloadFraction, ProgressCells } from '@/components/detector-progress'
 import { useDetectorDownload } from '@/lib/detector'
 import { Segmented } from '@/components/segmented'
-import { useLoadedBank } from '@/lib/bank-context'
 import { RecentModels } from '@/components/recent-models'
 import { ResultPanel } from '@/components/result-panel'
 import { SampleCard, SampleStrip, isBusyState, type Mode, type SampleUI } from '@/components/sample-card'
@@ -51,7 +50,6 @@ function safeError(message: string | undefined, key: string): string | undefined
 }
 
 export default function DetectRoute() {
-  const bank = useLoadedBank()
   const i18n = useI18n()
   const { t, percent } = i18n
   const { snappy, smooth, reduced } = useMotionPreset()
@@ -271,7 +269,7 @@ export default function DetectRoute() {
     setPalette(null)
     try {
       // The result is the number fingerprint alone; a probe still running keeps going beside it.
-      const analysis = await client.analyze(outputs, bank)
+      const analysis = await client.analyze(outputs)
       if (!mounted.current || verifying.current !== token) return
       const model = mode === 'api' ? config.model : null
       setResultModel(model)

@@ -6,6 +6,8 @@ icon: Globe
 
 The detection website [lm.ikale.io](https://lm.ikale.io) is a pure frontend app. Challenge generation, feature extraction, and ranking all run in the browser, and the reference bank is served as static files. The website only runs detection and browses the reference bank read-only. It never writes any reply to the reference bank. Your API key is sent only when a request goes out, to the API you enter or to a forwarding proxy, as the connection mode you choose decides; see [Connection](./connection.mdx).
 
+The browser downloads the model index and detector in parallel and prepares ranking features in the background. You can start detection at any time. If a candidate is still pending, the browser computes its features during that round. When local storage is available, the browser caches features derived from public reference numbers, currently about 73 MB for the entire bank. On later visits it checks the numbers, grouping and algorithm version for each model and recomputes only missing or outdated entries. This cache does not store your replies. Clearing site data makes the next visit rebuild it.
+
 "New models", next to the detection page title, lists up to five models added to the library in the last 7 days, by the browser's clock. Each model shows how many days ago it was added; hover to see the date. Models from OpenAI, Anthropic, DeepSeek, Gemini, and GLM come first, and both groups list the most recently added first. The list is hidden when no model was added in that period. It keeps to one line and shows only the leading models that fit. On narrow screens it moves below the title. Click a model name to open its library page. A model's added time is the time recorded on its earliest reference batch.
 
 ## Sampling modes

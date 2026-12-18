@@ -8,7 +8,7 @@ Documentation: https://lm.ikale.io/docs/en/sdk
 go get github.com/Ikaleio/dubias/sdk/go@latest
 ```
 
-The module needs Go 1.23 or later. It uses `github.com/klauspost/compress` for zstd and `github.com/tetratelabs/wazero` for the bundled WebAssembly reranker. Versions 0.2.1 and earlier remain under the old module path `github.com/Ikaleio/lm-detector/sdk/go`. When upgrading from those versions, update the import path.
+The module needs Go 1.23 or later. It uses `github.com/klauspost/compress` for zstd. Shortlist ranking runs in pure Go. Reuse the detector to retain the reference features and the latest shortlist fit. Versions 0.2.1 and earlier remain under the old module path `github.com/Ikaleio/lm-detector/sdk/go`. When upgrading from those versions, update the import path.
 
 ## Loading data
 
@@ -20,7 +20,7 @@ d, err := lmfpd.Load(ctx, lmfpd.LoadOptions{Sources: []string{"projects/data"}})
 - No data ships inside the module, so new or retrained models do not need an SDK release.
 - `LoadOptions.Sources` lists base URLs, tried in order. The default is `DefaultDataURLs`: `https://lm.ikale.io/data/`, then `https://cdn.jsdmirror.com/npm/lmfpd-data@latest/`.
   - Each source serves `bundle.json`, which carries the model list, and the zstd chunks of `shared_detector.bin`.
-  - Only the detector is downloaded: about 7.3 MB compressed, 12 MB uncompressed. There is no sha256 check.
+  - Only the detector is downloaded: about 7.5 MB compressed, 12.5 MB uncompressed. There is no sha256 check.
 - A single source that is not an `http(s)://` URL is a local directory, such as `projects/data` or a `fpd retrain --data-dir` output. `Load` reads its `unified_bank.json` and `shared_detector.bin` as they are, with no cache and no network.
 - `LoadOptions.Cache` is the cache file. The default is `<OS cache dir>/lmfpd/data.bin`, where the OS cache dir is `$XDG_CACHE_HOME`, `~/Library/Caches`, `%LOCALAPPDATA%`, or `~/.cache`.
 - `Load` serves from the cache (stale-while-revalidate):

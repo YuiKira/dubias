@@ -68,7 +68,7 @@ export default function LibraryRoute() {
             <DropdownMenuContent align="end">
               <DropdownMenuGroup>
               <DropdownMenuItem onClick={() => client.exportReferences().catch(e => toast.error(describeError(i18n, e)))}>{t('library.exportReferences')}</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => client.exportBank(bank)}>{t('library.exportBank')}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => client.exportBank().catch(e => toast.error(describeError(i18n, e)))}>{t('library.exportBank')}</DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>

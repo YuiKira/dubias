@@ -29,7 +29,7 @@ console.log(result.analysis?.prediction ?? result.error)
 
 ## Reference data
 
-The package contains no reference data. `loadDetector()` downloads the detector (about 7.3 MB compressed) from the
+The package contains no reference data. `loadDetector()` downloads the detector (about 7.5 MB compressed) from the
 first working source in `DEFAULT_DATA_URLS`:
 
 1. `https://lm.ikale.io/data/`

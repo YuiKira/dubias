@@ -5,7 +5,6 @@ import { assertTokenizerBank, type TokenizerBank } from '@lmfpd/shared/tokenizer
 import { probeTokenizer as probeTokenizerShared, tokenizerReport, type TokenizerRun } from '@lmfpd/shared/tokenizer-probe'
 import { generateChallenges } from '@lmfpd/shared/challenge-browser.js'
 import { parseNumbers, requestedNumbers } from '@lmfpd/shared/fingerprint-core.js'
-import { analyzeSharedOutputs } from '@lmfpd/shared/shared-detector'
 import { paletteCells, paletteCoordinates, type FingerprintPalette } from '@lmfpd/shared/palette'
 import type { Analysis, ApiConfig, Bank, Challenge, CollectionProgress, Output } from '@lmfpd/shared/types'
 import { parseReference, referenceSamples } from '@lmfpd/shared/reference'
@@ -13,43 +12,12 @@ import type { ReferenceBatch, ReferenceSample } from '@lmfpd/shared/reference'
 import type { PromptRenderer } from '@lmfpd/shared/completion-request'
 import type { WebApiConfig } from './config'
 import { directHeaders, directInit } from './route'
-import { readStaticData } from './static-data'
-import { loadDetector } from './detector'
-export { generateChallenges, parseNumbers }
+import { loadBank, readStaticData } from './static-data'
+export { analyze } from './detector'
+export { generateChallenges, loadBank, parseNumbers }
 
 export interface ReferenceEntry { batch: ReferenceBatch; sample: ReferenceSample }
-let current:Bank|undefined, referenceCache:ReferenceBatch[]|undefined
-let loading:Promise<Bank>|undefined
-function worker<T>(data:unknown,onProgress?:(text:string)=>void,fallback?:()=>T):Promise<T>{
-  return new Promise((resolve,reject)=>{
-    let w:Worker|undefined,finished=false
-    const stop=()=>{finished=true;w?.terminate()}
-    const unavailable=()=>{
-      if(finished)return
-      stop()
-      if(fallback){try{resolve(fallback())}catch(error){reject(error)}}
-      else reject(new Error('检测计算无法启动，请刷新页面后重试。'))
-    }
-    try{
-      w=new Worker(new URL('./fingerprint.worker.ts',import.meta.url),{type:'module'})
-      w.onmessage=({data})=>{
-        if(finished)return
-        if(data.progress){onProgress?.(data.progress);return}
-        stop()
-        if(data.error)reject(new Error(data.error));else resolve(data.result)
-      }
-      w.onerror=unavailable
-      w.onmessageerror=unavailable
-      w.postMessage(data)
-    }catch{unavailable()}
-  })
-}
-export async function loadBank():Promise<Bank>{
-  if(current)return current
-  if(loading)return loading
-  loading=readStaticData('unified_bank.json').then(data=>JSON.parse(data) as Bank).then((bank:Bank)=>{current=bank;return bank}).catch(error=>{loading=undefined;throw error})
-  return loading
-}
+let referenceCache:ReferenceBatch[]|undefined
 export async function loadReferences():Promise<ReferenceBatch[]>{await loadBank();if(!referenceCache)referenceCache=parseReference(await readStaticData('unified_reference.jsonl'));return referenceCache}
 export async function loadSamples(model:string):Promise<ReferenceEntry[]>{return [...referenceSamples((await loadReferences()).filter(batch=>batch.model.id===model))]}
 let paletteLoading:Promise<FingerprintPalette>|undefined
@@ -65,11 +33,6 @@ export async function answerPalette(outputs:Output[],analysis:Analysis):Promise<
   const palette=await loadPalette()
   return paletteCells(paletteCoordinates(answers,palette),palette)
 }
-export async function analyze(outputs:Output[],bank:Bank):Promise<Analysis>{
-  const detector=await loadDetector()
-  const options={allowPartial:true}
-  return worker({action:'analyze',outputs,bank,detector,options},undefined,()=>analyzeSharedOutputs(outputs,bank,detector,options))
-}
 function sanitize(value:unknown):unknown {
   if(typeof value==='string')return redactPrivateMetadata(value.replace(/\bsk-[\w-]+/g,'[REDACTED]'))
   if(Array.isArray(value))return value.map(sanitize)
@@ -80,7 +43,10 @@ function download(name:string,content:string,type='application/json'){
   const object=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=object;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(object),1000)
 }
 export async function exportReferences(){download('unified_reference.jsonl',(await loadReferences()).map(batch=>JSON.stringify(sanitize(batch))).join('\n')+'\n','application/x-ndjson')}
-export function exportBank(bank:Bank){download('unified_bank.json',JSON.stringify(sanitize(bank),null,2)+'\n')}
+export async function exportBank() {
+  const bank: Bank = JSON.parse(await readStaticData('unified_bank.json'))
+  download('unified_bank.json', JSON.stringify(sanitize(bank), null, 2) + '\n', 'application/json')
+}
 /** The tokenizer probe shown beside the result; it travels as reference information and never changes the candidates. */
 export interface ResultTokenizer { run:TokenizerRun; bank:TokenizerBank; startedAt:number; model:string }
 export function exportAnalysis(result:Analysis,probe?:ResultTokenizer){

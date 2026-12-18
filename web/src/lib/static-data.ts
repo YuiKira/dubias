@@ -1,3 +1,4 @@
+import type { Bank } from '@lmfpd/shared/types'
 import { decompress } from 'fzstd'
 
 /** `bytes` is the compressed size of all parts together. */
@@ -33,8 +34,8 @@ async function readPart(url: string, onBytes: (count: number) => void): Promise<
   return concat(pieces)
 }
 
-/** Downloads and decompresses one published file; `onProgress` receives compressed bytes. */
-export async function readStaticBytes(name: string, onProgress?: DownloadProgress): Promise<Uint8Array> {
+/** Downloads one published file; `onProgress` receives compressed bytes. */
+export async function readCompressed(name: string, onProgress?: DownloadProgress): Promise<Uint8Array> {
   const base = `${import.meta.env.BASE_URL}data/`
   const manifest = await (manifestLoading ??= readResponse(`${base}manifest.json`)
     .then(response => response.json() as Promise<Manifest>)
@@ -48,9 +49,15 @@ export async function readStaticBytes(name: string, onProgress?: DownloadProgres
     loaded += count
     onProgress?.(loaded, entry.bytes)
   })))
-  return decompress(concat(parts))
+  return concat(parts)
 }
 
 export async function readStaticData(name: string): Promise<string> {
-  return new TextDecoder().decode(await readStaticBytes(name))
+  return new TextDecoder().decode(decompress(await readCompressed(name)))
+}
+
+let bank: Promise<Bank> | undefined
+export function loadBank(): Promise<Bank> {
+  return bank ??= readStaticData('bank_index.json').then(text => JSON.parse(text) as Bank)
+    .catch(error => { bank = undefined; throw error })
 }

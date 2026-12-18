@@ -37,6 +37,8 @@ The position/order discriminant $q$ is an LDA with shrinkage 0.5. It uses four f
 
 Each block is standardized and normalized to unit length, then concatenated with its weight. The ranker standardizes the discriminant values of each answer across the candidates, then averages them over the answers.
 
+With fewer references, a model's estimated centroid has higher variance. This inflates the squared centroid norm in the LDA penalty. Both discriminants add $d/(2n)$ to each model's intercept during training, where $d$ is the feature dimension and $n$ counts that model's answers in the current training fold. This correction follows from the variance of the sample mean in whitened coordinates and is approximate under covariance shrinkage. Equal sample counts give all models the same correction and leave the ranking unchanged.
+
 The first pass orders the candidates by $s$. The blend weights and shrinkage come from leave-one-environment-out cross-validation on the reference bank.
 
 ## Comparing the four leading candidates
@@ -45,7 +47,15 @@ For three complete replies, the detector compares the four leading candidates us
 
 The comparison combines a linear kernel (75%) for distribution, order, repetition and agreement between replies with a radial basis kernel (25%) for turns, nearby choices, coverage, local variation and overall sequence statistics. A ridge regression fitted to these references adds a correction to each shortlisted score. Other candidates retain their scores. The final scores determine the ranking and enter the softmax below.
 
-Partial rankings stop after the first pass. Legacy detectors retain the 7% limit on pairs one to three positions apart. New detectors store separate temperatures for the first pass and the full ranking so older clients can still use the first pass.
+The second version of shortlist ranking also gives each candidate equal total weight when computing feature means and standard deviations. The linear kernel adds three sets of statistics for sequence dependence. Each window stays within one answer.
+
+| Statistic | Dimensions | Calculation |
+| --- | ---: | --- |
+| Lagged transitions | 100 | Divide 1 through 355 into five equal bins. Count ordered bin pairs separately at lags 2, 3, 4 and 5 and normalize by the number of pairs at each lag. |
+| Consecutive triples | 125 | Measure the frequency of each ordered triple of bins. This distinguishes different paths to the same middle value. |
+| Step sizes and reversals | 24 | Combine four bins for the first absolute step size, three for the second and two for reversal status. A reversal requires the middle number to be strictly above or below both neighbors. |
+
+Partial rankings stop after the first pass. Legacy detectors retain the 7% limit on pairs one to three positions apart. The detector stores separate temperatures for the first pass and both versions of shortlist ranking. Older clients use the temperature for the algorithm they support.
 
 ## Confidence calibration [#calibration]
 

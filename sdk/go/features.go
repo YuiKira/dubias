@@ -211,7 +211,8 @@ func fraction(length int, test func(int) bool) float64 {
 			hits++
 		}
 	}
-	return float64(hits) / float64(length)
+	// A three-number context segment has no consecutive turns.
+	return float64(hits) / float64(max(1, length))
 }
 
 func positionKernel(x []int) []float64 {

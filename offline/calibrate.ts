@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads'
-import { rerank } from '../shared/rerank'
+import { rerank, RERANK_VERSION } from '../shared/rerank'
 import { baseRanking, type SharedDetector } from '../shared/shared-detector'
 import { fitRanker, type TrainingRow } from './train'
 import { baseCondition, ENVIRONMENTS, environmentName, packReferences, type ReferenceGroup } from './reference'
@@ -52,9 +52,10 @@ export function scoreFold(ids: string[], rows: TrainingRow[], panel: ReferenceGr
   const predictions = held.map(index => {
     const answers = panel[index].row_ids.map(key => byId.get(key)!)
     const base = baseRanking(answers, ranker)
-    const ranking = rerank(base, answers, refs)
+    const ranking = rerank(base, answers, refs, RERANK_VERSION)
+    const legacy = excluded.length === 1 ? rerank(base, answers, refs, 1) : undefined
     if (ranking.length !== ids.length || !ranking.every(Number.isFinite)) throw new Error('Invalid fold predictions.')
-    return { index, base, ranking }
+    return { index, base, ranking, legacy }
   })
   return { excluded, predictions, trainingRows: training.length }
 }
@@ -70,13 +71,16 @@ export async function calibrate(run: string, rows: TrainingRow[], panel: Referen
   const truth = panel.map(group => ids.indexOf(group.model))
   const pairScores = new Map<string, Map<number, number[]>>()
   const scores: number[][] = Array(panel.length), first: number[][] = Array(panel.length)
+  const previous: number[][] = Array(panel.length)
   const folds = ENVIRONMENTS.flatMap(e => [[e], ...ENVIRONMENTS.slice(e).map(inner => [e, inner])])
   let fits = 0
   function record({ excluded, predictions, trainingRows }: FoldResult) {
     const name = excluded.map(value => String(value).padStart(2, '0')).join('-')
     progress(`FOLD ${name}: ${trainingRows} training rows (${++fits}/${folds.length})`)
     if (excluded.length === 1) {
-      for (const { index, ranking, base } of predictions) {
+      for (const { index, ranking, base, legacy } of predictions) {
+        if (!legacy) throw new Error('Missing legacy shortlist scores.')
+        previous[index] = legacy
         scores[index] = ranking
         first[index] = base
       }
@@ -128,8 +132,8 @@ export async function calibrate(run: string, rows: TrainingRow[], panel: Referen
   const gate = metrics.nested
   const passed = gate.binary_nll < gate.constant_binary_nll && gate.auc !== null && gate.auc > .75
   const head = { schema: 'shared-confidence-v2' as const, method: 'ranking-temperature' as const,
-    // Older v2 clients use only the first pass and its own temperature.
-    tau: fitTemperature(first, truth), rerank_tau: tau,
+    // Older readers still consume the first-pass or original shortlist scores.
+    tau: fitTemperature(first, truth), rerank_tau: fitTemperature(previous, truth), transition_tau: tau,
     binding: { base_sha256: artifact.base_sha256, reference_sha256: artifact.source_reference_sha256, model_ids: ids },
     calibration_run: run, fit_groups: panel.length, fit_environments: ENVIRONMENTS.length,
     scope: 'Closed-set reference calibration. No unknown-model probability, acceptance threshold or identity certificate.' }

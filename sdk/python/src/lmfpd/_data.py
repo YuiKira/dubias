@@ -15,7 +15,6 @@ from typing import Any, Sequence, cast
 
 import httpx
 import numpy as np
-import zstandard
 
 from ._analysis import Scorer
 from ._codec import decode_detector
@@ -127,6 +126,20 @@ def _download(client: httpx.Client, url: str, seconds: float) -> bytes:
         return bytes(body)
 
 
+def _decompress(compressed: bytes) -> bytes:
+    """Python 3.14+ can decode zstd without a separate binary dependency."""
+    try:
+        from compression import zstd
+    except ImportError:
+        try:
+            import zstandard
+        except ImportError:
+            raise LmfpdError("This Python lacks compression.zstd. Install the zstandard package.") from None
+        with zstandard.ZstdDecompressor().stream_reader(compressed, read_across_frames=True) as reader:
+            return reader.read()
+    return zstd.decompress(compressed)
+
+
 def _refresh(sources: Sequence[str], cache: Path, cached_version: str | None = None) -> Data | None:
     """Downloads the data from the first working source and caches it. Returns None when the source still serves
     `cached_version`, after marking the cache as checked."""
@@ -148,8 +161,7 @@ def _refresh(sources: Sequence[str], cache: Path, cached_version: str | None = N
                         pass
                     return None
                 compressed = b"".join(_download(client, f"{source}chunks/{part}", 120) for part in file["parts"])
-                detector_bytes = zstandard.ZstdDecompressor().stream_reader(compressed,
-                                                                            read_across_frames=True).read()
+                detector_bytes = _decompress(compressed)
                 data = _reference_data(bundle, decode_detector(detector_bytes))
                 _write_cache(cache, bundle_bytes, detector_bytes)
                 return data

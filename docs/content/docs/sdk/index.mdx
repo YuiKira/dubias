@@ -39,9 +39,9 @@ go get github.com/Ikaleio/dubias/sdk/go@latest
 pip install lmfpd
 ```
 
-TypeScript 版在 Node.js 22+ 和 Bun 1.4.4+ 上运行，打包后没有依赖。Rust 版的调用都是阻塞的。Go 版要求 Go 1.23+。从 0.2.1 或更早版本升级时，请把旧模块路径 `github.com/Ikaleio/lm-detector/sdk/go` 改为 `github.com/Ikaleio/dubias/sdk/go`。Python 版要求 Python 3.10+，依赖 `httpx`、`zstandard`、`numpy` 和 `wasmtime`。
+TypeScript 版在 Node.js 22+ 和 Bun 1.4.4+ 上运行，打包后没有依赖。Rust 版的调用都是阻塞的。Go 版要求 Go 1.23+。从 0.2.1 或更早版本升级时，请把旧模块路径 `github.com/Ikaleio/lm-detector/sdk/go` 改为 `github.com/Ikaleio/dubias/sdk/go`。Python 版要求 Python 3.10+，依赖 `httpx` 和 NumPy。下载数据时优先用标准库的 `compression.zstd`。Python 3.14 以前会自动安装 `zstandard`，如果所用的 Python 3.14+ 发行版缺少该可选模块，需另装 `zstandard`。
 
-安装包里不带参考数据。第一次加载时，SDK 下载约 7.3 MB 的压缩数据并缓存，后续参考数据自动更新，评分算法的更新需要对应版本的 SDK，见[参考数据](./data.mdx)。
+安装包里不带参考数据。第一次加载时，SDK 下载约 7.5 MB 的压缩数据并缓存，后续参考数据自动更新，评分算法的更新需要对应版本的 SDK，见[参考数据](./data.mdx)。
 
 ## 给回答评分
 
@@ -178,7 +178,7 @@ print(result["error"] or result["analysis"]["prediction"])
 | TypeScript（Node 或 Bun） | 30 ms | 6.5 ms | 2.2 ms |
 | Python 3.13 | 37 ms | 1.9 ms | 0.65 ms |
 
-Python 版用 NumPy 计算，求和顺序和其他语言不同，分数相差在 10⁻¹⁵ 左右。在线检测的耗时主要是等模型生成，和语言无关。
+Go 和 Python SDK 分别用 Go 和 NumPy 做重排。TypeScript SDK 内嵌由 Rust 实现编译出的 WebAssembly。多轮评分时建议复用同一个检测器。Go 和 Python 会按需计算各候选的参考特征，并保留最近一次前四候选的拟合结果。候选或顺序变化时可能需要重新拟合，待测回答的特征每次都重新计算。各语言浮点求和顺序不同，分数可能有微小差异。
 
 ## 结果一致性
 

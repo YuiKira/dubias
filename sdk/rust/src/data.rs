@@ -37,6 +37,7 @@ pub(crate) struct ReferenceData {
     pub base_sha256: String,
     pub ranker: Ranker,
     pub rerank: Option<Vec<Vec<u32>>>,
+    pub transitions: bool,
     /// The calibration output and its temperature, present only when its binding matches this detector.
     pub calibration: Option<(Calibration, f64)>,
 }
@@ -70,7 +71,8 @@ fn strings(value: Option<&Value>) -> Option<Vec<&str>> {
 fn calibration(detector: &Value, model_ids: &[&str]) -> Option<(Calibration, f64)> {
     let head = detector.get("calibration")?;
     let binding = head.get("binding")?;
-    let tau = head.get(if detector.get("rerank").is_some() { "rerank_tau" } else { "tau" })?.as_f64()?;
+    let shortlist_tau = if detector["rerank_version"] == 2 { "transition_tau" } else { "rerank_tau" };
+    let tau = head.get(if detector.get("rerank").is_some() { shortlist_tau } else { "tau" })?.as_f64()?;
     let valid = string(head, "schema") == Some("shared-confidence-v2")
         && string(head, "method") == Some("ranking-temperature")
         && tau.is_finite()
@@ -133,6 +135,7 @@ fn decode_data(bank: &[u8], detector: &[u8], bank_name: &str, detector_name: &st
             .collect(),
         ranker,
         rerank,
+        transitions: header["rerank_version"] == 2,
         calibration,
     })
 }

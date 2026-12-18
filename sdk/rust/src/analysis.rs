@@ -127,7 +127,7 @@ pub(crate) fn score(outputs: &[(&str, u64)], data: &ReferenceData, strict: bool)
                 words.push(answer.len() as u32);
                 words.extend_from_slice(answer);
             }
-            let delta = crate::rerank::score(&words).ok_or_else(|| Error::new(SCORING_FAILED))?;
+            let delta = crate::rerank::score(&words, data.transitions).ok_or_else(|| Error::new(SCORING_FAILED))?;
             for (id, change) in top.into_iter().zip(delta) {
                 ranking[id] += change;
             }

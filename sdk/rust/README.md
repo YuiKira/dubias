@@ -34,7 +34,7 @@ For URL sources, loading is stale-while-revalidate:
 
 - **No cache file (or an unreadable one):** the SDK downloads `bundle.json` (10 s timeout) and the detector from the
   first working source, writes the cache, and returns. `bundle.json` carries the bank metadata, so the only large
-  download is the detector: about 7.3 MB compressed, 12 MB uncompressed, 120 s timeout per chunk. Downloads are not
+  download is the detector: about 7.5 MB compressed, 12.5 MB uncompressed, 120 s timeout per chunk. Downloads are not
   sha256-checked.
 - **A cache file exists:** it is returned at once. If it was last checked `ttl` seconds ago or earlier, a background
   thread fetches `bundle.json` for the next load. If the detector is unchanged, the thread only marks the cache as checked.
